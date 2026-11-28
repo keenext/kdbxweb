@@ -6,6 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the
 
 ### Fixed
 - `Kdbx.merge` throws `MergeError: duplicate` for two groups with one id, and for a group and an entry sharing one, on either side. Only entries were checked; such groups were merged as one.
+- AES-KDF rounds and Argon2 iterations or memory of 2^53 and more in a file's header reject with `KdbxError` `FileCorrupt` instead of a plain `Error`.
 
 ## 3.0.0 – 2026-11-22
 

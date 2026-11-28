@@ -1,5 +1,13 @@
 import expect from 'expect.js';
-import { ByteUtils, Consts, CryptoEngine, Int64, KeyEncryptorKdf, VarDictionary } from '../../lib';
+import {
+    ByteUtils,
+    Consts,
+    CryptoEngine,
+    Int64,
+    KdbxError,
+    KeyEncryptorKdf,
+    VarDictionary
+} from '../../lib';
 import { ValueType } from '../../lib/utils/var-dictionary';
 
 describe('KeyEncryptorKdf', () => {
@@ -269,5 +277,69 @@ describe('KeyEncryptorKdf', () => {
             .catch((e) => {
                 expect(e.message).to.contain('FileCorrupt: bad aes rounds');
             });
+    });
+
+    // UInt64 values of 2^53 and more have no exact number; they are bad parameters like
+    // any other, not a plain Error from Int64.
+    describe('parameters beyond 2^53', () => {
+        const tooLarge = new Int64(0, 0x200000);
+
+        function expectFileCorrupt(params: VarDictionary, message: string): Promise<void> {
+            return Promise.resolve()
+                .then(() => KeyEncryptorKdf.encrypt(data, params))
+                .then(() => {
+                    throw 'Not expected';
+                })
+                .catch((e) => {
+                    expect(e).to.be.a(KdbxError);
+                    expect(e.code).to.be(Consts.ErrorCodes.FileCorrupt);
+                    expect(e.message).to.contain(message);
+                });
+        }
+
+        function argon2ParamsWith(key: string): VarDictionary {
+            const params = new VarDictionary();
+            params.set('$UUID', ValueType.Bytes, ByteUtils.base64ToBytes(Consts.KdfId.Argon2));
+            params.set('S', ValueType.Bytes, new ArrayBuffer(32));
+            params.set('P', ValueType.UInt32, 1);
+            params.set('I', ValueType.UInt64, new Int64(2));
+            params.set('M', ValueType.UInt64, new Int64(1024));
+            params.set('V', ValueType.UInt32, 0x13);
+            params.set(key, ValueType.UInt64, tooLarge);
+            return params;
+        }
+
+        it('reports aes rounds as bad', () => {
+            const params = new VarDictionary();
+            params.set('$UUID', ValueType.Bytes, ByteUtils.base64ToBytes(Consts.KdfId.Aes));
+            params.set('S', ValueType.Bytes, new ArrayBuffer(32));
+            params.set('R', ValueType.UInt64, tooLarge);
+            return expectFileCorrupt(params, 'bad aes rounds');
+        });
+
+        it('reports argon2 iterations as bad', () => {
+            return expectFileCorrupt(argon2ParamsWith('I'), 'bad argon2 iterations');
+        });
+
+        it('reports argon2 memory as bad', () => {
+            return expectFileCorrupt(argon2ParamsWith('M'), 'bad argon2 memory');
+        });
+
+        it('still takes the largest exact value', () => {
+            const params = argon2ParamsWith('I');
+            params.set('I', ValueType.UInt64, new Int64(0xffffffff, 0x1fffff));
+            let iterations = 0;
+            CryptoEngine.setArgon2Impl((password, salt, memory, i) => {
+                iterations = i;
+                return Promise.resolve(new ArrayBuffer(32));
+            });
+            return KeyEncryptorKdf.encrypt(data, params)
+                .then(() => {
+                    expect(iterations).to.be(Number.MAX_SAFE_INTEGER);
+                })
+                .finally(() => {
+                    CryptoEngine.setArgon2Impl(fakeArgon2);
+                });
+        });
     });
 });

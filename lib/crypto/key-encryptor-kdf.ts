@@ -108,7 +108,9 @@ function toNumber(number: VarDictionaryAnyValue): number | undefined {
     if (typeof number === 'number') {
         return number;
     } else if (number instanceof Int64) {
-        return number.value;
+        // Int64.value throws a plain Error from 2^53 on; such a value from a file is a
+        // bad parameter like a missing one.
+        return number.hi >= 0x200000 ? undefined : number.value;
     }
     return undefined;
 }
