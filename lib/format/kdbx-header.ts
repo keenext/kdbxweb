@@ -202,7 +202,14 @@ export class KdbxHeader {
         if (bytes.byteLength !== 8) {
             throw new KdbxError(ErrorCodes.FileCorrupt, 'bad transform rounds length');
         }
-        this.keyEncryptionRounds = new BinaryStream(bytes).getUint64(true);
+        const view = new DataView(bytes);
+        const lo = view.getUint32(0, true);
+        const hi = view.getUint32(4, true);
+        // A number holds integers exactly below 2^53; rounded rounds would derive another key.
+        if (hi >= 0x200000) {
+            throw new KdbxError(ErrorCodes.FileCorrupt, 'transform rounds beyond 2^53');
+        }
+        this.keyEncryptionRounds = hi * 0x100000000 + lo;
     }
 
     private writeTransformRounds(stm: BinaryStream): void {
