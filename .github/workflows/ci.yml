@@ -25,3 +25,16 @@ jobs:
       # Also type-checks: the build ends with tsc.
       - run: npm run build
       - run: npm test
+
+  # package.json asks for Node >= 20 (global WebCrypto); 20 has reached its end of life, so the
+  # oldest version tested is the oldest in maintenance. A separate job keeps the name of `test`.
+  test-node-22:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
