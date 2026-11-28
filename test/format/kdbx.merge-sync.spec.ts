@@ -270,6 +270,54 @@ describe('Kdbx.merge between two copies', () => {
         });
     });
 
+    // An id held twice cannot be merged: tombstones and places are looked up by id.
+    describe('ids held twice', () => {
+        function expectDuplicate(fn: () => void): void {
+            expect(fn).to.throwException((e) => {
+                expect(e).to.be.a(kdbxweb.KdbxError);
+                expect(e.code).to.be(kdbxweb.Consts.ErrorCodes.MergeError);
+                expect(e.message).to.contain('duplicate');
+            });
+        }
+
+        it('refuses two local entries with one id', async () => {
+            const b = base();
+            const [local, remote] = await copies(b.db);
+            local.createEntry(group(local, b.g1.uuid)).uuid = b.entry.uuid;
+            expectDuplicate(() => local.merge(remote));
+        });
+
+        it('refuses two local groups with one id', async () => {
+            const b = base();
+            const [local, remote] = await copies(b.db);
+            group(local, b.g2.uuid).uuid = b.g1.uuid;
+            expectDuplicate(() => local.merge(remote));
+        });
+
+        it('refuses two remote groups with one id', async () => {
+            const b = base();
+            const [local, remote] = await copies(b.db);
+            group(remote, b.g2.uuid).uuid = b.g1.uuid;
+            expectDuplicate(() => local.merge(remote));
+        });
+
+        it('refuses an entry with the id of a group', async () => {
+            const b = base();
+            const [local, remote] = await copies(b.db);
+            entry(local, b.entry.uuid).uuid = b.g1.uuid;
+            expectDuplicate(() => local.merge(remote));
+        });
+
+        it('refuses a group with the id of an entry', async () => {
+            const b = base();
+            const [local, remote] = await copies(b.db);
+            // G1 comes before the entry in G2 when the tree is walked
+            const second = local.createGroup(group(local, b.g2.uuid), 'G3');
+            second.uuid = b.entry.uuid;
+            expectDuplicate(() => local.merge(remote));
+        });
+    });
+
     it('refuses to move a group into its own subtree', () => {
         const b = base();
         const child = b.db.createGroup(b.g1, 'Child');

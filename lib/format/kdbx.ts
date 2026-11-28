@@ -712,7 +712,8 @@ export class Kdbx {
             remotePlace: new Set<string>()
         };
         for (const item of this.getDefaultGroup().allGroupsAndEntries()) {
-            if (objectMap.entries.has(item.uuid.id)) {
+            // Entries and groups share one id space: tombstones name an object by id alone.
+            if (objectMap.entries.has(item.uuid.id) || objectMap.groups.has(item.uuid.id)) {
                 throw new KdbxError(ErrorCodes.MergeError, `duplicate: ${item.uuid}`);
             }
             if (item instanceof KdbxEntry) {
