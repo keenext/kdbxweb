@@ -4,6 +4,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the
 
 ## Unreleased
 
+### Added
+- `Kdbx.versionForSave()` returns the KDBX version the next `save()` writes, so an application can tell beforehand that a KDBX 3.1 or 4.0 file becomes 4.1.
+
 ### Fixed
 - `Kdbx.merge` throws `MergeError: duplicate` for two groups with one id, and for a group and an entry sharing one, on either side. Only entries were checked; such groups were merged as one.
 - AES-KDF rounds and Argon2 iterations or memory of 2^53 and more in a file's header reject with `KdbxError` `FileCorrupt` instead of a plain `Error`.

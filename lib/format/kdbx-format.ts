@@ -111,16 +111,16 @@ export class KdbxFormat {
      * justify it.
      */
     private raiseVersionIfNeeded(): void {
-        if (this.kdbx.versionMajor === 4 && this.kdbx.versionMinor < 1) {
-            if (this.kdbx.hasKdbx41Values()) {
-                this.kdbx.header.versionMinor = 1;
-            }
-        } else if (this.kdbx.versionMajor === 3 && this.kdbx.hasKdbx41Values(true)) {
+        const { major, minor } = this.kdbx.versionForSave();
+        if (major === this.kdbx.versionMajor && minor === this.kdbx.versionMinor) {
+            return;
+        }
+        if (this.kdbx.versionMajor === 3) {
             this.kdbx.header.upgradeToKdbx4KeepingAesKdf();
-            this.kdbx.header.versionMinor = 1;
             this.kdbx.meta.headerHash = undefined;
             this.kdbx.meta.settingsChanged = new Date();
         }
+        this.kdbx.header.versionMinor = minor;
     }
 
     async save(): Promise<ArrayBuffer> {
