@@ -4,7 +4,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the
 
 The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/keeweb/kdbxweb)), taken from its release notes and numbered as its git tags are.
 
-## Unreleased
+## 3.1.0 – 2026-11-28
 
 ### Added
 - `Kdbx.versionForSave()` returns the KDBX version the next `save()` writes, so an application can tell beforehand that a KDBX 3.1 or 4.0 file becomes 4.1.
