@@ -1263,6 +1263,34 @@ describe('Kdbx', () => {
             expect(loaded.getDefaultGroup().groups[1].tags).to.eql(['t']);
         });
 
+        it('tells the version a save will write without changing the file', async () => {
+            const db = kdbxweb.Kdbx.create(cred(), 'example');
+            expect(db.versionForSave()).to.eql({ major: 4, minor: 0 });
+            db.setVersion(3);
+            db.header.keyEncryptionRounds = 1000;
+            expect(db.versionForSave()).to.eql({ major: 3, minor: 1 });
+            db.remove(db.createEntry(db.getDefaultGroup()));
+            expect(db.versionForSave()).to.eql({ major: 3, minor: 1 });
+
+            db.createGroup(db.getDefaultGroup(), 'tagged').tags = ['t'];
+            expect(db.versionForSave()).to.eql({ major: 4, minor: 1 });
+            expect(`${db.versionMajor}.${db.versionMinor}`).to.be('3.1');
+
+            const loaded = await kdbxweb.Kdbx.load(await db.save(), cred());
+            expect({ major: loaded.versionMajor, minor: loaded.versionMinor }).to.eql({
+                major: 4,
+                minor: 1
+            });
+            expect(db.versionForSave()).to.eql({ major: 4, minor: 1 });
+        });
+
+        it('tells that KDBX 4.0 becomes 4.1', () => {
+            const db = kdbxweb.Kdbx.create(cred(), 'example');
+            db.createEntry(db.getDefaultGroup()).qualityCheck = false;
+            expect(db.versionForSave()).to.eql({ major: 4, minor: 1 });
+            expect(db.versionMinor).to.be(0);
+        });
+
         it('keeps KDBX 3.1 when objects were only moved', async () => {
             const db = kdbxweb.Kdbx.create(cred(), 'example');
             db.setVersion(3);

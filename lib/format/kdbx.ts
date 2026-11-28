@@ -844,6 +844,18 @@ export class Kdbx {
         return false;
     }
 
+    /**
+     * The KDBX version `save()` and `saveXml()` write, which they raise to 4.1 when the
+     * database holds values its own version cannot store (see `hasKdbx41Values`). Leaving
+     * KDBX 3 locks out clients that only read KDBX 3, so an application can ask before saving.
+     */
+    versionForSave(): { major: number; minor: number } {
+        const raised =
+            (this.versionMajor === 4 && this.versionMinor < 1 && this.hasKdbx41Values()) ||
+            (this.versionMajor === 3 && this.hasKdbx41Values(true));
+        return raised ? { major: 4, minor: 1 } : { major: this.versionMajor, minor: this.versionMinor };
+    }
+
     versionIsAtLeast(major: number, minor: number): boolean {
         return (
             this.versionMajor > major || (this.versionMajor === major && this.versionMinor >= minor)
