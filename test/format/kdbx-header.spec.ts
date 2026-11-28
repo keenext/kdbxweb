@@ -435,6 +435,29 @@ describe('KdbxHeader', () => {
         }
     });
 
+    // The rounds are a UInt64; from 2^53 on a number no longer holds them exactly, and the
+    // key would be derived with other rounds than the file says.
+    it('throws error for transform rounds of 2^53 and more', () => {
+        const read = (rounds: string) =>
+            KdbxHeader.read(
+                new BinaryStream(
+                    // KDBX 3.1, field 6 (transform rounds), 8 bytes, little-endian
+                    ByteUtils.hexToBytes('03d9a29a67fb4bb501000300' + '060800' + rounds).buffer
+                ),
+                new KdbxContext({ kdbx })
+            );
+        for (const rounds of ['0000000000002000', 'ffffffffffffffff']) {
+            expect(() => read(rounds)).to.throwException((e) => {
+                expect(e.code).to.be(Consts.ErrorCodes.FileCorrupt);
+                expect(e.message).to.contain('transform rounds beyond 2^53');
+            });
+        }
+        // 2^53 - 1 is read; the header then ends early
+        expect(() => read('ffffffffffff1f00')).to.throwException((e) => {
+            expect(e.message).to.contain('unexpected end of data');
+        });
+    });
+
     it('throws error for a field longer than the file', () => {
         expect(() => {
             KdbxHeader.read(
