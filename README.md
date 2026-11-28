@@ -1,6 +1,6 @@
 # KdbxWeb
 
-This is a fork of [keeweb/kdbxweb](https://github.com/keeweb/kdbxweb), published as `@keenext/kdbxweb` and maintained for KeeNext. What differs from upstream is listed in [FORK.md](FORK.md); everything below is upstream's documentation.
+This is a fork of [keeweb/kdbxweb](https://github.com/keeweb/kdbxweb), published as `@keenext/kdbxweb` and maintained for KeeNext. What differs from upstream is listed in [FORK.md](FORK.md); the documentation below is upstream's, corrected where the fork differs.
 
 The fork is used by KeeNext, which is alpha software. It has not been independently audited and is provided without warranty, see [LICENSE](LICENSE).
 
@@ -43,9 +43,7 @@ KdbxWeb is a high-performance javascript library for reading/writing KeePass v2 
     - [ByteUtils](#byteutils)
   - [Building](#building)
   - [3rd party libs](#3rd-party-libs)
-  - [Tools](#tools)
   - [See it in action](#see-it-in-action)
-  - [Extras](#extras)
   - [License](#license)
 
 
@@ -83,7 +81,9 @@ kdbxweb offers the following feature sets:
   - Safari
   - Opera
   - Edge
-- NodeJS
+- Node.js 20 or later, with a DOM implementation (see below)
+
+The library uses the platform's WebCrypto, `DOMParser` and `XMLSerializer`. Browsers have all three. Node.js has WebCrypto but no DOM: install one, e.g. [@xmldom/xmldom](https://github.com/xmldom/xmldom), and set it as `globalThis.DOMParser` and `globalThis.XMLSerializer` before using the library, as [test/setup.ts](test/setup.ts) does.
 
 <br />
 
@@ -107,14 +107,16 @@ Kdbx4 has introduced Argon2, a new hashing function. Due to complex calculations
 
 ```ts
 kdbxweb.CryptoEngine.setArgon2Impl((password, salt,
-    memory, iterations, length, parallelism, type, version
+    memory, iterations, length, parallelism, type, version, signal
 ) => {
     // your implementation makes hash (Uint8Array, 'length' bytes)
     return Promise.resolve(hash);
 });
 ```
 
-You can find an implementation example in [tests](https://github.com/keeweb/kdbxweb/blob/master/test/test-support/argon2.ts).  
+You can find an implementation example in [tests](test/test-support/argon2.ts). `signal` is the `AbortSignal` passed to `Kdbx.load`, if any; an implementation that can stop early rejects with `signal.reason`.
+
+The memory, iterations and parallelism come from the file and are not limited by the library, and they run before the key can be checked. Limit them in your application before deriving the key.  
 
 It's not compiled into the library because there's no universal way to provide a fast implementation, so it's up to you to choose the best one.
 
@@ -425,7 +427,7 @@ kdbxweb.ByteUtils.hexToBytes(str);
 ## Building
 
 > [!NOTE]
-> This project requires node v18.18.0.
+> CI builds and tests on Node.js 22 and 24.
 
 <br />
 
@@ -451,49 +453,8 @@ npm test
 
 ## 3rd party libs
 
-kdbxweb includes these 3rd party libraries:
+kdbxweb depends on these 3rd party libraries:
 - [fflate](https://github.com/101arrowz/fflate)
-- [xmldom](https://github.com/xmldom/xmldom)
-
-<br />
-
----
-
-<br />
-
-## Tools
-
-The library provides a number of scripts to work with KDBX files:
-
-Dump the binary header:
-
-```sh
-npm run script:dump-header my-db.kdbx
-```
-
-<br />
-
-Print detailed size information about internal objects:
-
-```sh
-npm run script:kdbx-size-profiler my-db.kdbx password
-```
-
-<br />
-
-Dump the internal XML:
-
-```sh
-npm run script:kdbx-to-xml my-db.kdbx password
-```
-
-<br />
-
-Generate big files for load testing:
-
-```sh
-npm run script:make-big-files
-```
 
 <br />
 
@@ -503,17 +464,7 @@ npm run script:make-big-files
 
 ## See it in action
 
-This library is used in **[KeeWeb](https://app.keeweb.info)**
-
-<br />
-
----
-
-<br />
-
-## Extras
-
-We also provide a template for **[HexFiend](https://github.com/ridiculousfish/HexFiend)** to explore the contents of KDBX files, you can find it **[here](format)**.
+This fork is used in **[KeeNext](https://github.com/keenext/keenext)**; upstream kdbxweb is used in **[KeeWeb](https://app.keeweb.info)**
 
 <br />
 
