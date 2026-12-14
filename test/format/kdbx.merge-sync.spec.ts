@@ -1,4 +1,5 @@
 import expect from 'expect.js';
+import { afterEach, vi } from 'vitest';
 import * as kdbxweb from '../../lib/index';
 
 // Two devices start from the same file, change it and merge: moves, deletions and icons.
@@ -271,6 +272,41 @@ describe('Kdbx.merge between two copies', () => {
     });
 
     // An id held twice cannot be merged: tombstones and places are looked up by id.
+    describe('times created in memory', () => {
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('have whole seconds, as the file stores them', () => {
+            vi.useFakeTimers({ toFake: ['Date'] });
+            vi.setSystemTime(new Date(2024, 0, 1, 12, 0, 0, 500));
+            const times = kdbxweb.KdbxTimes.create();
+            expect(times.creationTime!.getMilliseconds()).to.be(0);
+            vi.setSystemTime(new Date(2024, 0, 1, 12, 0, 1, 750));
+            times.update();
+            expect(times.lastModTime!.getTime()).to.be(new Date(2024, 0, 1, 12, 0, 1).getTime());
+            expect(kdbxweb.Kdbx.create(cred, 'demo').meta.settingsChanged!.getMilliseconds()).to.be(0);
+        });
+
+        it('equal their saved copy, so merging adds no history state for an edited entry', async () => {
+            vi.useFakeTimers({ toFake: ['Date'] });
+            vi.setSystemTime(new Date(2024, 0, 1, 12, 0, 0, 500));
+            const b = base();
+            const [local] = await copies(b.db);
+            const edited = entry(local, b.entry.uuid);
+            edited.pushHistory();
+            edited.fields.set('Title', 'edited');
+            edited.times.update();
+
+            // The edit is saved; another device adds a group to that file.
+            const [remote] = await copies(local);
+            remote.createGroup(remote.getDefaultGroup(), 'elsewhere');
+            local.merge(remote);
+
+            expect(entry(local, b.entry.uuid).history).to.have.length(1);
+        });
+    });
+
     describe('ids held twice', () => {
         function expectDuplicate(fn: () => void): void {
             expect(fn).to.throwException((e) => {

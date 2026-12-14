@@ -7,6 +7,7 @@ import { KdbxError } from '../errors/kdbx-error';
 import { Defaults, ErrorCodes } from '../defs/consts';
 import { MergeObjectMap } from './kdbx';
 import { KdbxBinaries } from './kdbx-binaries';
+import { KdbxTimes } from './kdbx-times';
 
 const MetaConst = {
     Generator: 'KdbxWeb'
@@ -87,7 +88,7 @@ export class KdbxMeta {
     set name(value: string | undefined) {
         if (value !== this._name) {
             this._name = value;
-            this.nameChanged = new Date();
+            this.nameChanged = KdbxTimes.now();
         }
     }
 
@@ -97,7 +98,7 @@ export class KdbxMeta {
     set desc(value: string | undefined) {
         if (value !== this._desc) {
             this._desc = value;
-            this.descChanged = new Date();
+            this.descChanged = KdbxTimes.now();
         }
     }
 
@@ -107,7 +108,7 @@ export class KdbxMeta {
     set defaultUser(value: string | undefined) {
         if (value !== this._defaultUser) {
             this._defaultUser = value;
-            this.defaultUserChanged = new Date();
+            this.defaultUserChanged = KdbxTimes.now();
         }
     }
 
@@ -117,7 +118,7 @@ export class KdbxMeta {
     set mntncHistoryDays(value: number | undefined) {
         if (value !== this._mntncHistoryDays) {
             this._mntncHistoryDays = value;
-            this.getOrCreateEditState().mntncHistoryDaysChanged = new Date();
+            this.getOrCreateEditState().mntncHistoryDaysChanged = KdbxTimes.now();
         }
     }
 
@@ -127,7 +128,7 @@ export class KdbxMeta {
     set color(value: string | undefined) {
         if (value !== this._color) {
             this._color = value;
-            this.getOrCreateEditState().colorChanged = new Date();
+            this.getOrCreateEditState().colorChanged = KdbxTimes.now();
         }
     }
 
@@ -137,7 +138,7 @@ export class KdbxMeta {
     set keyChangeRec(value: number | undefined) {
         if (value !== this._keyChangeRec) {
             this._keyChangeRec = value;
-            this.getOrCreateEditState().keyChangeRecChanged = new Date();
+            this.getOrCreateEditState().keyChangeRecChanged = KdbxTimes.now();
         }
     }
 
@@ -147,7 +148,7 @@ export class KdbxMeta {
     set keyChangeForce(value: number | undefined) {
         if (value !== this._keyChangeForce) {
             this._keyChangeForce = value;
-            this.getOrCreateEditState().keyChangeForceChanged = new Date();
+            this.getOrCreateEditState().keyChangeForceChanged = KdbxTimes.now();
         }
     }
 
@@ -157,7 +158,7 @@ export class KdbxMeta {
     set recycleBinEnabled(value: boolean | undefined) {
         if (value !== this._recycleBinEnabled) {
             this._recycleBinEnabled = value;
-            this.recycleBinChanged = new Date();
+            this.recycleBinChanged = KdbxTimes.now();
         }
     }
 
@@ -167,7 +168,7 @@ export class KdbxMeta {
     set recycleBinUuid(value: KdbxUuid | undefined) {
         if (value !== this._recycleBinUuid) {
             this._recycleBinUuid = value;
-            this.recycleBinChanged = new Date();
+            this.recycleBinChanged = KdbxTimes.now();
         }
     }
 
@@ -177,7 +178,7 @@ export class KdbxMeta {
     set entryTemplatesGroup(value: KdbxUuid | undefined) {
         if (value !== this._entryTemplatesGroup) {
             this._entryTemplatesGroup = value;
-            this.entryTemplatesGroupChanged = new Date();
+            this.entryTemplatesGroupChanged = KdbxTimes.now();
         }
     }
 
@@ -187,7 +188,7 @@ export class KdbxMeta {
     set historyMaxItems(value: number | undefined) {
         if (value !== this._historyMaxItems) {
             this._historyMaxItems = value;
-            this.getOrCreateEditState().historyMaxItemsChanged = new Date();
+            this.getOrCreateEditState().historyMaxItemsChanged = KdbxTimes.now();
         }
     }
 
@@ -197,7 +198,7 @@ export class KdbxMeta {
     set historyMaxSize(value: number | undefined) {
         if (value !== this._historyMaxSize) {
             this._historyMaxSize = value;
-            this.getOrCreateEditState().historyMaxSizeChanged = new Date();
+            this.getOrCreateEditState().historyMaxSizeChanged = KdbxTimes.now();
         }
     }
 
@@ -207,7 +208,7 @@ export class KdbxMeta {
     set lastSelectedGroup(value: KdbxUuid | undefined) {
         if (value !== this._lastSelectedGroup) {
             this._lastSelectedGroup = value;
-            this.getOrCreateEditState().lastSelectedGroupChanged = new Date();
+            this.getOrCreateEditState().lastSelectedGroupChanged = KdbxTimes.now();
         }
     }
 
@@ -217,7 +218,7 @@ export class KdbxMeta {
     set lastTopVisibleGroup(value: KdbxUuid | undefined) {
         if (value !== this._lastTopVisibleGroup) {
             this._lastTopVisibleGroup = value;
-            this.getOrCreateEditState().lastTopVisibleGroupChanged = new Date();
+            this.getOrCreateEditState().lastTopVisibleGroupChanged = KdbxTimes.now();
         }
     }
 
@@ -227,7 +228,7 @@ export class KdbxMeta {
     set memoryProtection(value: KdbxMemoryProtection) {
         if (value !== this._memoryProtection) {
             this._memoryProtection = value;
-            this.getOrCreateEditState().memoryProtectionChanged = new Date();
+            this.getOrCreateEditState().memoryProtectionChanged = KdbxTimes.now();
         }
     }
 
@@ -639,7 +640,7 @@ export class KdbxMeta {
      * @returns {KdbxMeta}
      */
     static create(): KdbxMeta {
-        const now = new Date();
+        const now = KdbxTimes.now();
         const meta = new KdbxMeta();
         meta.generator = MetaConst.Generator;
         meta.settingsChanged = now;
