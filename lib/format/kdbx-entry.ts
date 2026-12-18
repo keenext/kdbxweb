@@ -10,6 +10,7 @@ import { KdbxBinaries, KdbxBinary, KdbxBinaryOrRef, KdbxBinaryWithHash } from '.
 import { KdbxMeta } from './kdbx-meta';
 import { KdbxGroup } from './kdbx-group';
 import { MergeObjectMap } from './kdbx';
+import { arrayBufferEquals, arrayToBuffer } from '../utils/byte-utils';
 
 export type KdbxEntryField = string | ProtectedValue;
 
@@ -397,10 +398,41 @@ export class KdbxEntry {
                 historyEntry.copyFrom(remoteEntry);
                 remoteHistory.push(historyEntry);
             }
+        } else if (!this.hasSameState(remoteEntry)) {
+            // two states from the same second: the local one stays and the remote one goes
+            // into the history; one second later, so that the other side takes the result
+            const historyEntry = new KdbxEntry();
+            historyEntry.copyFrom(remoteEntry);
+            remoteHistory.push(historyEntry);
+            this.times.lastModTime = new Date(this.lastModTime + 1000);
         }
         this.history = this.mergeHistory(remoteHistory, remoteEntry.lastModTime);
         this.times.locationChanged = locationChanged;
         this.previousParentGroup = previousParentGroup;
+    }
+
+    /**
+     * Whether both hold the same values, compared as a file stores them: protected values by
+     * their text, binaries by hash or bytes, the expiry in whole seconds. Leaves out uuid,
+     * history, places and access times. `merge` uses it to tell the saved copy of a state
+     * from another state with the same modification time.
+     */
+    hasSameState(other: KdbxEntry): boolean {
+        return (
+            (this.icon || Icons.Key) === (other.icon || Icons.Key) &&
+            (this.customIcon?.id ?? '') === (other.customIcon?.id ?? '') &&
+            (this.fgColor ?? '') === (other.fgColor ?? '') &&
+            (this.bgColor ?? '') === (other.bgColor ?? '') &&
+            (this.overrideUrl ?? '') === (other.overrideUrl ?? '') &&
+            this.tags.join('\n') === other.tags.join('\n') &&
+            !!this.times.expires === !!other.times.expires &&
+            wholeSeconds(this.times.expiryTime) === wholeSeconds(other.times.expiryTime) &&
+            sameMap(this.fields, other.fields, (a, b) => fieldText(a) === fieldText(b)) &&
+            sameMap(this.binaries, other.binaries, sameBinary) &&
+            JSON.stringify(this.autoType) === JSON.stringify(other.autoType) &&
+            sameMap(customDataValues(this.customData), customDataValues(other.customData)) &&
+            (this.qualityCheck ?? true) === (other.qualityCheck ?? true)
+        );
     }
 
     /**
@@ -505,4 +537,55 @@ export class KdbxEntry {
         entry.parentGroup = parentGroup;
         return entry;
     }
+}
+
+function wholeSeconds(time: Date | undefined): number | undefined {
+    return time && Math.floor(time.getTime() / 1000);
+}
+
+function fieldText(value: KdbxEntryField): string {
+    return value instanceof ProtectedValue ? value.getText() : value;
+}
+
+function binaryBytes(binary: KdbxBinary): ArrayBuffer {
+    return binary instanceof ProtectedValue ? arrayToBuffer(binary.getBinary()) : binary;
+}
+
+function sameBinary(
+    a: KdbxBinary | KdbxBinaryWithHash,
+    b: KdbxBinary | KdbxBinaryWithHash
+): boolean {
+    if (KdbxBinaries.isKdbxBinaryWithHash(a) && KdbxBinaries.isKdbxBinaryWithHash(b)) {
+        return a.hash === b.hash;
+    }
+    const bytes = (binary: KdbxBinary | KdbxBinaryWithHash) =>
+        binaryBytes(KdbxBinaries.isKdbxBinaryWithHash(binary) ? binary.value : binary);
+    return arrayBufferEquals(bytes(a), bytes(b));
+}
+
+/** Items without a value are not written to the file. */
+function customDataValues(customData: KdbxCustomDataMap | undefined): Map<string, string> {
+    const values = new Map<string, string>();
+    for (const [key, item] of customData ?? []) {
+        if (item?.value) {
+            values.set(key, item.value);
+        }
+    }
+    return values;
+}
+
+function sameMap<T>(
+    a: Map<string, T>,
+    b: Map<string, T>,
+    same: (x: T, y: T) => boolean = (x, y) => x === y
+): boolean {
+    if (a.size !== b.size) {
+        return false;
+    }
+    for (const [key, value] of a) {
+        if (!b.has(key) || !same(value, b.get(key)!)) {
+            return false;
+        }
+    }
+    return true;
 }

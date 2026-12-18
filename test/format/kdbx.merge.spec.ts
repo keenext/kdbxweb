@@ -818,9 +818,10 @@ describe('Kdbx.merge', () => {
         expect([...merged.customData!]).to.eql([['k', { value: 'remote' }]]);
     });
 
-    it('ignores remote entry with same date', () => {
+    it('puts a remote entry with the same date but other values into the history', () => {
         const db = getTestDb(),
             remote = getTestDb();
+        const local = getTestDb().getDefaultGroup().entries[0];
         const ab = new ArrayBuffer(0);
         const prVal = kdbxweb.ProtectedValue.fromString('secret');
         const entry = remote.getDefaultGroup().entries[0];
@@ -838,8 +839,19 @@ describe('Kdbx.merge', () => {
         entry.binaries.set('bin2', bin.bin2);
         entry.binaries.set('ab', ab);
         db.merge(remote);
-        const exp = getTestDbStructure();
-        assertDbEquals(db, exp);
+        const merged = db.getDefaultGroup().entries[0];
+        expect(merged.hasSameState(local)).to.be(true);
+        // one second later, so that the remote side takes it
+        expect(merged.lastModTime).to.be(local.lastModTime + 1000);
+        expect(merged.history).to.have.length(local.history.length + 1);
+        expect(merged.history[merged.history.length - 1].hasSameState(entry)).to.be(true);
+    });
+
+    it('ignores remote entry with same date and same values', () => {
+        const db = getTestDb(),
+            remote = getTestDb();
+        db.merge(remote);
+        assertDbEquals(db, getTestDbStructure());
     });
 
     it('changes local entry', () => {

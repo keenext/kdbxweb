@@ -13,6 +13,7 @@ import { KdbxEntry, KdbxEntryEditState } from './kdbx-entry';
 import { KdbxUuid } from './kdbx-uuid';
 import { KdbxContext } from './kdbx-context';
 import { KdbxCustomDataMap } from './kdbx-custom-data';
+import { KdbxTimes } from './kdbx-times';
 
 export interface KdbxEditState {
     entries?: { [name: string]: KdbxEntryEditState };
@@ -229,7 +230,7 @@ export class Kdbx {
                 toContainer.push(object);
             }
         } else {
-            const now = new Date();
+            const now = KdbxTimes.now();
             if (object instanceof KdbxGroup) {
                 for (const item of object.allGroupsAndEntries()) {
                     const uuid = item.uuid;
@@ -243,7 +244,7 @@ export class Kdbx {
         }
         object.previousParentGroup = object.parentGroup?.uuid;
         object.parentGroup = toGroup ?? undefined;
-        object.times.locationChanged = new Date();
+        object.times.locationChanged = KdbxTimes.now();
     }
 
     /**
@@ -349,7 +350,7 @@ export class Kdbx {
         customIcons?: boolean;
         binaries?: boolean;
     }): void {
-        const now = new Date();
+        const now = KdbxTimes.now();
         const historyMaxItems =
             settings?.historyRules &&
             typeof this.meta.historyMaxItems === 'number' &&
@@ -688,7 +689,7 @@ export class Kdbx {
      */
     setVersion(version: 3 | 4): void {
         this.meta.headerHash = undefined;
-        this.meta.settingsChanged = new Date();
+        this.meta.settingsChanged = KdbxTimes.now();
         this.header.setVersion(version);
     }
 
@@ -698,7 +699,7 @@ export class Kdbx {
      */
     setKdf(kdf: string): void {
         this.meta.headerHash = undefined;
-        this.meta.settingsChanged = new Date();
+        this.meta.settingsChanged = KdbxTimes.now();
         this.header.setKdf(kdf);
     }
 

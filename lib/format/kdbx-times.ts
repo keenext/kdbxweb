@@ -49,8 +49,17 @@ export class KdbxTimes {
         return clone;
     }
 
+    /**
+     * The current time at the precision KDBX files store: whole seconds. Merging compares
+     * the times of objects in memory with those read from a file, so a time with
+     * milliseconds would count as newer than the same moment once saved.
+     */
+    static now(): Date {
+        return new Date(Math.floor(Date.now() / 1000) * 1000);
+    }
+
     update(): void {
-        const now = new Date();
+        const now = KdbxTimes.now();
         this.lastModTime = now;
         this.lastAccessTime = now;
     }
@@ -74,7 +83,7 @@ export class KdbxTimes {
 
     static create(): KdbxTimes {
         const times = new KdbxTimes();
-        const now = new Date();
+        const now = KdbxTimes.now();
         times.creationTime = now;
         times.lastModTime = now;
         times.lastAccessTime = now;

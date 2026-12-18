@@ -5,6 +5,7 @@ import { KdbxError } from '../errors/kdbx-error';
 import { BinaryStream } from '../utils/binary-stream';
 import { KdbxContext } from './kdbx-context';
 import { KdbxHeader } from './kdbx-header';
+import { KdbxTimes } from './kdbx-times';
 import {
     arrayBufferEquals,
     arrayToBuffer,
@@ -118,7 +119,7 @@ export class KdbxFormat {
         if (this.kdbx.versionMajor === 3) {
             this.kdbx.header.upgradeToKdbx4KeepingAesKdf();
             this.kdbx.meta.headerHash = undefined;
-            this.kdbx.meta.settingsChanged = new Date();
+            this.kdbx.meta.settingsChanged = KdbxTimes.now();
         }
         this.kdbx.header.versionMinor = minor;
     }
