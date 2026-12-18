@@ -66,4 +66,52 @@ describe('KdbxEntry', () => {
             );
         });
     });
+
+    describe('hasSameState', () => {
+        const changes: Record<string, (entry: KdbxEntry) => void> = {
+            icon: (entry) => (entry.icon = 6),
+            customIcon: (entry) => (entry.customIcon = KdbxUuid.random()),
+            fgColor: (entry) => (entry.fgColor = '#0000ff'),
+            bgColor: (entry) => (entry.bgColor = undefined),
+            overrideUrl: (entry) => (entry.overrideUrl = ''),
+            tags: (entry) => entry.tags.push('t3'),
+            times: (entry) => (entry.times.expires = true),
+            fields: (entry) => entry.fields.set('Password', ProtectedValue.fromString('other')),
+            binaries: (entry) => entry.binaries.set('plain', new Uint8Array([9]).buffer),
+            autoType: (entry) => entry.autoType.items.pop(),
+            customData: (entry) => entry.customData!.set('other', { value: '1' }),
+            qualityCheck: (entry) => (entry.qualityCheck = true)
+        };
+        const notCompared = ['uuid', 'history', 'parentGroup', 'previousParentGroup', '_editState'];
+
+        it('compares every property but uuid, history, places and edit state', () => {
+            const compared = Object.keys(new KdbxEntry()).filter((key) => !notCompared.includes(key));
+            expect(compared.sort()).to.eql(Object.keys(changes).sort());
+        });
+
+        it('takes a copy for the same state and tells each change apart', () => {
+            const source = populatedEntry();
+            const copy = new KdbxEntry();
+            copy.copyFrom(source);
+            expect(source.hasSameState(copy)).to.be(true);
+            for (const [key, change] of Object.entries(changes)) {
+                copy.copyFrom(source);
+                change(copy);
+                expect([key, source.hasSameState(copy)]).to.eql([key, false]);
+            }
+        });
+
+        it('compares values as a file stores them', () => {
+            const source = populatedEntry();
+            source.times.expiryTime = new Date(2024, 0, 1, 12, 0, 0, 500);
+            const copy = new KdbxEntry();
+            copy.copyFrom(source);
+            copy.fields.set('Password', ProtectedValue.fromString('secret'));
+            copy.fields.set('Title', ProtectedValue.fromString('title'));
+            copy.binaries.set('protected', new Uint8Array([2]).buffer);
+            copy.times.expiryTime = new Date(2024, 0, 1, 12, 0, 0);
+            copy.customData!.set('empty', { value: '' });
+            expect(source.hasSameState(copy)).to.be(true);
+        });
+    });
 });

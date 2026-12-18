@@ -8,9 +8,11 @@ The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/kee
 
 ### Added
 - `KdbxTimes.now()` returns the current time in whole seconds, the precision KDBX files store. Applications that set times used by `merge` themselves (`meta.settingsChanged`, `meta.keyChanged`, custom icon times) should take them from here.
+- `KdbxEntry.hasSameState(other)` tells whether two entries hold the same values as a file stores them.
 
 ### Fixed
 - Times the library sets (creating and updating entries and groups, moves, deletions, meta changes) have whole seconds. With milliseconds, an entry edited and saved counted as newer than its own saved copy, and the next `merge` with that file added the saved state to the entry's history once more.
+- `merge` no longer drops a remote entry that has the same modification time as the local one but other values, as two edits made on two devices in the same second do. The remote values go into the history, and the local entry is dated a second later so that the other side takes the result.
 
 ## 3.1.0 – 2026-11-28
 

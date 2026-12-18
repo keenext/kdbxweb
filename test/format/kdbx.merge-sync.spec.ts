@@ -271,7 +271,6 @@ describe('Kdbx.merge between two copies', () => {
         });
     });
 
-    // An id held twice cannot be merged: tombstones and places are looked up by id.
     describe('times created in memory', () => {
         afterEach(() => {
             vi.useRealTimers();
@@ -296,6 +295,11 @@ describe('Kdbx.merge between two copies', () => {
             const edited = entry(local, b.entry.uuid);
             edited.pushHistory();
             edited.fields.set('Title', 'edited');
+            edited.fields.set('Password', kdbxweb.ProtectedValue.fromString('new'));
+            edited.binaries.set('a.txt', await local.createBinary(new Uint8Array([1, 2]).buffer));
+            edited.customData = new Map([['plugin', { value: 'on', lastModified: new Date() }]]);
+            edited.times.expires = true;
+            edited.times.expiryTime = new Date();
             edited.times.update();
 
             // The edit is saved; another device adds a group to that file.
@@ -304,9 +308,42 @@ describe('Kdbx.merge between two copies', () => {
             local.merge(remote);
 
             expect(entry(local, b.entry.uuid).history).to.have.length(1);
+            expect(entry(local, b.entry.uuid).lastModTime).to.be(new Date(2024, 0, 1, 12).getTime());
+        });
+
+        it('keep both states of an entry two devices edited in the same second', async () => {
+            vi.useFakeTimers({ toFake: ['Date'] });
+            vi.setSystemTime(new Date(2024, 0, 1, 12, 0, 0, 300));
+            const b = base();
+            const [alice, bob] = await copies(b.db);
+            const edit = (db: kdbxweb.Kdbx, userName: string) => {
+                const edited = entry(db, b.entry.uuid);
+                edited.pushHistory();
+                edited.fields.set('UserName', userName);
+                edited.times.update();
+            };
+            const userNames = (db: kdbxweb.Kdbx) => {
+                const merged = entry(db, b.entry.uuid);
+                return [merged, ...merged.history].map((state) => state.fields.get('UserName'));
+            };
+
+            edit(alice, 'alice');
+            const [savedByAlice] = await copies(alice);
+            vi.setSystemTime(new Date(2024, 0, 1, 12, 0, 0, 700));
+            edit(bob, 'bob');
+            bob.merge(savedByAlice);
+            expect(userNames(bob)[0]).to.be('bob');
+            expect(userNames(bob)).to.contain('alice');
+
+            // Alice takes that result once Bob saved it.
+            const [savedByBob] = await copies(bob);
+            alice.merge(savedByBob);
+            expect(userNames(alice)[0]).to.be('bob');
+            expect(userNames(alice)).to.contain('alice');
         });
     });
 
+    // An id held twice cannot be merged: tombstones and places are looked up by id.
     describe('ids held twice', () => {
         function expectDuplicate(fn: () => void): void {
             expect(fn).to.throwException((e) => {
