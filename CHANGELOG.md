@@ -4,7 +4,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the
 
 The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/keeweb/kdbxweb)), taken from its release notes and numbered as its git tags are.
 
-## Unreleased
+## 3.2.0 – 2026-12-18
 
 ### Added
 - `KdbxTimes.now()` returns the current time in whole seconds, the precision KDBX files store. Applications that set times used by `merge` themselves (`meta.settingsChanged`, `meta.keyChanged`, custom icon times) should take them from here.
