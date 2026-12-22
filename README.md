@@ -141,6 +141,8 @@ const db1 = await kdbxweb.Kdbx.load(dataAsArrayBuffer, credentials);
 const db2 = await kdbxweb.Kdbx.loadXml(dataAsString, credentials);
 ```
 
+Compressed content may expand to at most 512 MiB per load (`kdbxweb.Consts.Defaults.MaxDecompressedBytes`); beyond it loading fails with `Unsupported`. Pass `{ maxDecompressedBytes }` to `load` or `loadXml` to change the limit, or `Infinity` to turn it off for files you trust.
+
 ### Saving
 
 ```ts

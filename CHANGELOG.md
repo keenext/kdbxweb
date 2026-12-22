@@ -4,6 +4,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the
 
 The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/keeweb/kdbxweb)), taken from its release notes and numbered as its git tags are.
 
+## Unreleased
+
+### Security
+- Loading limits what compressed content may expand to: the GZip payload and all `Compressed` binaries of one `Kdbx.load` or `Kdbx.loadXml` together, 512 MiB by default (`Consts.Defaults.MaxDecompressedBytes`). Beyond it loading fails with `Unsupported`; the option `maxDecompressedBytes` changes the limit (`Infinity` turns it off). A file of a few kilobytes could expand to gigabytes and crash the application: in a shared database anyone with write access could write one, and XML needs no key.
+
+### Changed
+- Broken GZip data fails with `KdbxError` `FileCorrupt` instead of fflate's own error.
+
+### Tests
+- Decompression limit for KDBX 3 and 4 payloads and for compressed binaries in XML, one budget for all of a load, `Infinity`, broken GZip data and invalid limits.
+
 ## 3.2.0 – 2026-12-18
 
 ### Added

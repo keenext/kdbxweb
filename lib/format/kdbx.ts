@@ -70,11 +70,15 @@ export class Kdbx {
      * Load a kdbx file
      * If there was an error loading file, throws an exception
      * @param options.signal - aborting it stops the key derivation and rejects with its reason
+     * @param options.maxDecompressedBytes - what the GZip payload and `Compressed` binaries may
+     *   expand to in total (default `Consts.Defaults.MaxDecompressedBytes`, `Infinity` for no
+     *   limit); beyond it the load fails with `Unsupported`. Anyone who can write the file can
+     *   otherwise make a small file expand to gigabytes.
      */
     static load(
         data: ArrayBuffer,
         credentials: KdbxCredentials,
-        options?: { preserveXml?: boolean; signal?: AbortSignal }
+        options?: { preserveXml?: boolean; signal?: AbortSignal; maxDecompressedBytes?: number }
     ): Promise<Kdbx> {
         if (!(data instanceof ArrayBuffer)) {
             return Promise.reject(new KdbxError(ErrorCodes.InvalidArg, 'data'));
@@ -82,9 +86,10 @@ export class Kdbx {
         if (!(credentials instanceof KdbxCredentials)) {
             return Promise.reject(new KdbxError(ErrorCodes.InvalidArg, 'credentials'));
         }
-        const kdbx = new Kdbx();
-        kdbx.credentials = credentials;
-        const format = new KdbxFormat(kdbx);
+        const format = Kdbx.formatForLoading(credentials, options?.maxDecompressedBytes);
+        if (!format) {
+            return Promise.reject(new KdbxError(ErrorCodes.InvalidArg, 'maxDecompressedBytes'));
+        }
         format.preserveXml = options?.preserveXml || false;
         format.signal = options?.signal;
         return format.load(data);
@@ -93,18 +98,40 @@ export class Kdbx {
     /**
      * Import database from an xml file
      * If there was an error loading file, throws an exception
+     * @param options.maxDecompressedBytes - as for `load`; XML needs no key, so the limit
+     *   matters most here
      */
-    static loadXml(data: string, credentials: KdbxCredentials): Promise<Kdbx> {
+    static loadXml(
+        data: string,
+        credentials: KdbxCredentials,
+        options?: { maxDecompressedBytes?: number }
+    ): Promise<Kdbx> {
         if (typeof data !== 'string') {
             return Promise.reject(new KdbxError(ErrorCodes.InvalidArg, 'data'));
         }
         if (!(credentials instanceof KdbxCredentials)) {
             return Promise.reject(new KdbxError(ErrorCodes.InvalidArg, 'credentials'));
         }
+        const format = Kdbx.formatForLoading(credentials, options?.maxDecompressedBytes);
+        if (!format) {
+            return Promise.reject(new KdbxError(ErrorCodes.InvalidArg, 'maxDecompressedBytes'));
+        }
+        return format.loadXml(data);
+    }
+
+    /** Undefined if `maxDecompressedBytes` is not a number from 0 to Infinity. */
+    private static formatForLoading(
+        credentials: KdbxCredentials,
+        maxDecompressedBytes = Defaults.MaxDecompressedBytes
+    ): KdbxFormat | undefined {
+        if (typeof maxDecompressedBytes !== 'number' || !(maxDecompressedBytes >= 0)) {
+            return undefined;
+        }
         const kdbx = new Kdbx();
         kdbx.credentials = credentials;
         const format = new KdbxFormat(kdbx);
-        return format.loadXml(data);
+        format.maxDecompressedBytes = maxDecompressedBytes;
+        return format;
     }
 
     /**
