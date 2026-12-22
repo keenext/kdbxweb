@@ -51,7 +51,9 @@ export const Defaults = {
     MntncHistoryDays: 365,
     HistoryMaxItems: 10,
     HistoryMaxSize: 6 * 1024 * 1024,
-    RecycleBinName: 'Recycle Bin'
+    RecycleBinName: 'Recycle Bin',
+    /** What one `load` or `loadXml` may decompress unless `maxDecompressedBytes` says otherwise. */
+    MaxDecompressedBytes: 512 * 1024 * 1024
 } as const;
 
 export const Icons = {
