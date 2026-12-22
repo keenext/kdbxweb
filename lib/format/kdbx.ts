@@ -28,6 +28,8 @@ export interface MergeObjectMap {
     deleted: Map<string, Date>;
     /** Local objects that go where the remote side has them (see Kdbx.remotePlaces) */
     remotePlace: Set<string>;
+    /** Move times of groups placed against the newer move to untangle a loop */
+    placeTimes: Map<string, Date>;
 }
 
 export class Kdbx {
@@ -473,7 +475,9 @@ export class Kdbx {
      * which then kept it as well (one object in two groups).
      * Groups the two sides moved into each other would form a loop unreachable from the
      * root; then the group whose place is older goes where the other side has it, which
-     * both sides agree on.
+     * both sides agree on. A group that ends up against its newer move is dated a second
+     * after both moves (objectMap.placeTimes), so that merging again, on either side, keeps
+     * it there.
      */
     private static remotePlaces(objectMap: MergeObjectMap): Set<string> {
         const remotePlace = new Set<string>();
@@ -490,6 +494,7 @@ export class Kdbx {
         };
         compare(objectMap.entries, objectMap.remoteEntries);
         compare(objectMap.groups, objectMap.remoteGroups);
+        const newerPlace = new Set(remotePlace);
 
         const parentId = (id: string): string | undefined => {
             const local = objectMap.groups.get(id);
@@ -523,6 +528,11 @@ export class Kdbx {
                 remotePlace.add(oldest);
             }
             flipped.add(oldest);
+        }
+        for (const id of flipped) {
+            if (remotePlace.has(id) !== newerPlace.has(id)) {
+                objectMap.placeTimes.set(id, new Date(placed(id) + 1000));
+            }
         }
         return remotePlace;
     }
@@ -710,7 +720,8 @@ export class Kdbx {
             remoteEntries: new Map<string, KdbxEntry>(),
             remoteGroups: new Map<string, KdbxGroup>(),
             deleted: new Map<string, Date>(),
-            remotePlace: new Set<string>()
+            remotePlace: new Set<string>(),
+            placeTimes: new Map<string, Date>()
         };
         for (const item of this.getDefaultGroup().allGroupsAndEntries()) {
             // Entries and groups share one id space: tombstones name an object by id alone.

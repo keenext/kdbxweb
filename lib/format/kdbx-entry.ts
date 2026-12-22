@@ -493,8 +493,8 @@ export class KdbxEntry {
             if (this._editState && this._editState.added.indexOf(entryTime) >= 0) {
                 // added locally
                 newHistory.push(historyEntry);
-            } else if (entryTime > remoteLastModTime) {
-                // outdated replica history has ended
+            } else if (entryTime >= remoteLastModTime) {
+                // the remote's current state, or newer than anything the outdated remote has
                 newHistory.push(historyEntry);
             } // else: deleted remotely
             historyIx++;

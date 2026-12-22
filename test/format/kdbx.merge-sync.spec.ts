@@ -157,6 +157,55 @@ describe('Kdbx.merge between two copies', () => {
         });
     });
 
+    describe('three groups moved into each other', () => {
+        // X and G1 at the top, G2 in G1. Locally X goes into G2; remotely G2 and then G1 go
+        // into X. Taking each newer move would form the loop X → G2 → G1 → X.
+        async function crossed() {
+            const db = kdbxweb.Kdbx.create(cred, 'demo');
+            const root = db.getDefaultGroup();
+            const x = db.createGroup(root, 'X');
+            const g1 = db.createGroup(root, 'G1');
+            const g2 = db.createGroup(g1, 'G2');
+            for (const item of root.allGroupsAndEntries()) {
+                item.times.lastModTime = t0;
+                item.times.locationChanged = t0;
+            }
+            const [local, remote] = await copies(db);
+            const moveTo = (on: kdbxweb.Kdbx, g: kdbxweb.KdbxGroup, to: kdbxweb.KdbxGroup, minutes: number) => {
+                on.move(group(on, g.uuid), group(on, to.uuid));
+                group(on, g.uuid).times.locationChanged = at(minutes);
+            };
+            moveTo(local, x, g2, 3);
+            moveTo(remote, g2, x, 2);
+            moveTo(remote, g1, x, 4);
+            return { local, remote, ids: [x, g1, g2].map((g) => g.uuid) };
+        }
+
+        const parents = (db: kdbxweb.Kdbx, ids: kdbxweb.KdbxUuid[]) =>
+            ids.map((id) => group(db, id).parentGroup!.name);
+
+        it('places them the same when the same file is merged again', async () => {
+            const { local, remote, ids } = await crossed();
+            const [saved, savedAgain] = await copies(remote);
+
+            local.merge(saved);
+            const once = parents(local, ids);
+            local.merge(savedAgain);
+
+            expect(once).to.eql(['demo', 'X', 'G1']);
+            expect(parents(local, ids)).to.eql(once);
+        });
+
+        it('places them the same on the other side when it merges the result', async () => {
+            const { local, remote, ids } = await crossed();
+            local.merge((await copies(remote))[0]);
+
+            remote.merge((await copies(local))[0]);
+
+            expect(parents(remote, ids)).to.eql(parents(local, ids));
+        });
+    });
+
     describe('deletions', () => {
         it('keeps an entry deleted on one side and changed later on the other', async () => {
             const b = base();
@@ -340,6 +389,30 @@ describe('Kdbx.merge between two copies', () => {
             alice.merge(savedByBob);
             expect(userNames(alice)[0]).to.be('bob');
             expect(userNames(alice)).to.contain('alice');
+        });
+    });
+
+    describe('history', () => {
+        it('keeps the other side’s state in the history when the same file is merged again', async () => {
+            const b = base();
+            const [local, remote] = await copies(b.db);
+            const edit = (db: kdbxweb.Kdbx, userName: string, minutes: number) => {
+                const edited = entry(db, b.entry.uuid);
+                edited.pushHistory();
+                edited.fields.set('UserName', userName);
+                edited.times.lastModTime = at(minutes);
+            };
+            edit(remote, 'remote', 5);
+            edit(local, 'local', 10);
+            const [saved] = await copies(remote);
+            const [savedAgain] = await copies(remote);
+
+            local.merge(saved);
+            local.merge(savedAgain);
+
+            const merged = entry(local, b.entry.uuid);
+            expect(merged.fields.get('UserName')).to.be('local');
+            expect(merged.history.map((h) => h.fields.get('UserName'))).to.contain('remote');
         });
     });
 
