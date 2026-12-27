@@ -1,4 +1,3 @@
-import { gunzipSync } from 'fflate';
 import { KdbxError } from '../errors/kdbx-error';
 import { ErrorCodes } from '../defs/consts';
 import * as XmlNames from '../defs/xml-names';
@@ -296,7 +295,10 @@ export function setProtectedText(node: Node, text: ProtectedValue | string): voi
     }
 }
 
-export function getProtectedBinary(node: Node): KdbxBinaryOrRef | undefined {
+export function getProtectedBinary(
+    node: Node,
+    gunzip: (data: Uint8Array) => Uint8Array
+): KdbxBinaryOrRef | undefined {
     const protectedValue = protectedValues.get(node);
     if (protectedValue) {
         return protectedValue;
@@ -312,7 +314,7 @@ export function getProtectedBinary(node: Node): KdbxBinaryOrRef | undefined {
     const compressed = strToBoolean((<Element>node).getAttribute(XmlNames.Attr.Compressed));
     let bytes = base64ToBytes(text);
     if (compressed) {
-        bytes = gunzipSync(bytes);
+        bytes = gunzip(bytes);
     }
     return arrayToBuffer(bytes);
 }

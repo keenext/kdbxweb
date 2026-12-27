@@ -440,7 +440,7 @@ export class KdbxMeta {
 
     private readBinary(node: Element, ctx: KdbxContext) {
         const id = node.getAttribute(XmlNames.Attr.Id);
-        const binary = XmlUtils.getProtectedBinary(node);
+        const binary = XmlUtils.getProtectedBinary(node, (data) => ctx.decompression.gunzip(data));
         if (id && binary) {
             if (KdbxBinaries.isKdbxBinaryRef(binary)) {
                 throw new KdbxError(ErrorCodes.FileCorrupt, 'binary ref in meta');

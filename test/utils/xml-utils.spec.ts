@@ -9,6 +9,9 @@ import {
     Salsa20,
     XmlUtils
 } from '../../lib';
+import { DecompressionBudget } from '../../lib/utils/gunzip';
+
+const gunzip = (data: Uint8Array) => new DecompressionBudget(Infinity).gunzip(data);
 
 describe('XmlUtils', () => {
     function removeSpaces(str: string) {
@@ -621,25 +624,25 @@ describe('XmlUtils', () => {
             const xml = XmlUtils.parse('<item>YWJj</item>');
             const pv = ProtectedValue.fromString('pv');
             XmlUtils.setNodeProtectedValue(xml.documentElement, pv);
-            const res = XmlUtils.getProtectedBinary(xml.documentElement);
+            const res = XmlUtils.getProtectedBinary(xml.documentElement, gunzip);
             expect(res).to.be(pv);
         });
 
         it('returns node ref as protected binary', () => {
             const xml = XmlUtils.parse('<item Ref="MyRef">YWJj</item>');
-            const res = XmlUtils.getProtectedBinary(xml.documentElement);
+            const res = XmlUtils.getProtectedBinary(xml.documentElement, gunzip);
             expect(res).to.be.eql({ ref: 'MyRef' });
         });
 
         it('returns undefined as protected binary', () => {
             const xml = XmlUtils.parse('<item></item>');
-            const res = XmlUtils.getProtectedBinary(xml.documentElement);
+            const res = XmlUtils.getProtectedBinary(xml.documentElement, gunzip);
             expect(res).to.be(undefined);
         });
 
         it('returns node text as protected binary', () => {
             const xml = XmlUtils.parse('<item>YWJj</item>');
-            const res = XmlUtils.getProtectedBinary(xml.documentElement);
+            const res = XmlUtils.getProtectedBinary(xml.documentElement, gunzip);
             expect(ByteUtils.bytesToString(res as ArrayBuffer)).to.be('abc');
         });
 
@@ -647,7 +650,7 @@ describe('XmlUtils', () => {
             const xml = XmlUtils.parse(
                 '<item Compressed="True">H4sIAAAAAAAAA0tMSgYAwkEkNQMAAAA=</item>'
             );
-            const res = XmlUtils.getProtectedBinary(xml.documentElement);
+            const res = XmlUtils.getProtectedBinary(xml.documentElement, gunzip);
             expect(ByteUtils.bytesToString(res as ArrayBuffer)).to.be('abc');
         });
     });

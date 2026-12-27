@@ -139,7 +139,9 @@ export class KdbxEntry {
             valueNode = XmlUtils.getChildNode(node, XmlNames.Elem.Value);
         if (keyNode && valueNode) {
             const key = XmlUtils.getText(keyNode),
-                value = XmlUtils.getProtectedBinary(valueNode);
+                value = XmlUtils.getProtectedBinary(valueNode, (data) =>
+                    ctx.decompression.gunzip(data)
+                );
             if (key && value) {
                 if (KdbxBinaries.isKdbxBinaryRef(value)) {
                     const binary = ctx.kdbx.binaries.getByRef(value);

@@ -1,6 +1,6 @@
-import { gzipSync, gunzipSync } from 'fflate';
+import { gzipSync } from 'fflate';
 import { Kdbx } from './kdbx';
-import { CipherId, CompressionAlgorithm, ErrorCodes } from '../defs/consts';
+import { CipherId, CompressionAlgorithm, Defaults, ErrorCodes } from '../defs/consts';
 import { KdbxError } from '../errors/kdbx-error';
 import { BinaryStream } from '../utils/binary-stream';
 import { KdbxContext } from './kdbx-context';
@@ -21,6 +21,7 @@ import * as CryptoEngine from '../crypto/crypto-engine';
 import * as KeyEncryptorAes from '../crypto/key-encryptor-aes';
 import * as KeyEncryptorKdf from '../crypto/key-encryptor-kdf';
 import { Int64 } from '../utils/int64';
+import { DecompressionBudget } from '../utils/gunzip';
 
 /*
  * Every buffer holding key material (credential hash, derived keys, master and
@@ -34,6 +35,8 @@ export class KdbxFormat {
     preserveXml = false;
     /** Stops key derivation when aborted; set by Kdbx.load. */
     signal: AbortSignal | undefined;
+    /** Set by Kdbx.load and Kdbx.loadXml. */
+    maxDecompressedBytes: number = Defaults.MaxDecompressedBytes;
 
     constructor(kdbx: Kdbx) {
         this.kdbx = kdbx;
@@ -42,6 +45,7 @@ export class KdbxFormat {
 
     async load(data: ArrayBuffer): Promise<Kdbx> {
         const stm = new BinaryStream(data);
+        this.ctx.decompression = new DecompressionBudget(this.maxDecompressedBytes);
         await this.kdbx.credentials.ready;
         this.kdbx.header = KdbxHeader.read(stm, this.ctx);
         if (this.kdbx.header.versionMajor === 3) {
@@ -84,7 +88,7 @@ export class KdbxFormat {
             zeroBuffer(keys.hmacKey);
         }
         if (this.kdbx.header.compression === CompressionAlgorithm.GZip) {
-            data = arrayToBuffer(gunzipSync(new Uint8Array(data)));
+            data = arrayToBuffer(this.ctx.decompression.gunzip(new Uint8Array(data)));
         }
         const innerStm = new BinaryStream(arrayToBuffer(data));
         this.kdbx.header.readInnerHeader(innerStm, this.ctx);
@@ -96,6 +100,7 @@ export class KdbxFormat {
     }
 
     async loadXml(xmlStr: string): Promise<Kdbx> {
+        this.ctx.decompression = new DecompressionBudget(this.maxDecompressedBytes);
         await this.kdbx.credentials.ready;
         this.kdbx.header = KdbxHeader.create();
         this.kdbx.xml = XmlUtils.parse(xmlStr);
@@ -210,7 +215,7 @@ export class KdbxFormat {
         data = this.trimStartBytesV3(data);
         data = await HashedBlockTransform.decrypt(data);
         if (this.kdbx.header.compression === CompressionAlgorithm.GZip) {
-            data = arrayToBuffer(gunzipSync(new Uint8Array(data)));
+            data = arrayToBuffer(this.ctx.decompression.gunzip(new Uint8Array(data)));
         }
         return bytesToString(data);
     }
