@@ -565,11 +565,11 @@ function sameBinary(
     return arrayBufferEquals(bytes(a), bytes(b));
 }
 
-/** Items without a value are not written to the file. */
+/** The values the file stores (`KdbxCustomData.isWritten`). */
 function customDataValues(customData: KdbxCustomDataMap | undefined): Map<string, string> {
     const values = new Map<string, string>();
     for (const [key, item] of customData ?? []) {
-        if (item?.value) {
+        if (KdbxCustomData.isWritten(item)) {
             values.set(key, item.value);
         }
     }

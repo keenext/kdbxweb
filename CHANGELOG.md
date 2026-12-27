@@ -4,6 +4,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the
 
 The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/keeweb/kdbxweb)), taken from its release notes and numbered as its git tags are.
 
+## Unreleased
+
+### Fixed
+- Custom data items with an empty value, of the database, groups and entries, survive saving. They were read but left out when writing. An item set to `''` is therefore kept in the file and, in `hasSameState` and merging, differs from a missing one; `customData.delete(key)` removes an item, as does a value of `undefined` or `null`.
+- An item of custom data whose value is unset no longer raises the file to KDBX 4.1 because of its modification time; it is not written.
+
+### Tests
+- Empty and unset custom data values through writing, reading back, `hasSameState`, the KDBX 4.1 check and a save and load.
+
 ## 3.3.0 – 2026-12-27
 
 ### Security
