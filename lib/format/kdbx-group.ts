@@ -178,7 +178,8 @@ export class KdbxGroup {
             // the move time belongs to the place Kdbx.merge picked, not to the newer content
             const place = objectMap.remotePlace.has(this.uuid.id) ? remoteGroup : this;
             const { previousParentGroup } = place;
-            const { locationChanged } = place.times;
+            const locationChanged =
+                objectMap.placeTimes.get(this.uuid.id) ?? place.times.locationChanged;
             if (remoteGroup.lastModTime > this.lastModTime) {
                 this.copyFrom(remoteGroup);
             }
