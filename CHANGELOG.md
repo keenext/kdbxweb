@@ -4,13 +4,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the
 
 The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/keeweb/kdbxweb)), taken from its release notes and numbered as its git tags are.
 
-## Unreleased
+## 3.3.0 – 2026-12-27
 
 ### Security
 - Loading limits what compressed content may expand to: the GZip payload and all `Compressed` binaries of one `Kdbx.load` or `Kdbx.loadXml` together, 512 MiB by default (`Consts.Defaults.MaxDecompressedBytes`). Beyond it loading fails with `Unsupported`; the option `maxDecompressedBytes` changes the limit (`Infinity` turns it off). A file of a few kilobytes could expand to gigabytes and crash the application: in a shared database anyone with write access could write one, and XML needs no key.
 
 ### Changed
+- A database whose compressed content expands to more than 512 MiB no longer opens unless the caller passes a higher `maxDecompressedBytes`.
 - Broken GZip data fails with `KdbxError` `FileCorrupt` instead of fflate's own error.
+- Updated fflate to 0.8.4 (at least 0.8.4 required), with fixes for decompression into undersized buffers and faster streaming decompression in small pieces. It still checks neither CRC-32 nor length of GZip data.
+- Updated the development dependencies hash-wasm to 4.13.0 and @types/node to 24.19.5.
 
 ### Fixed
 - `merge` no longer drops the other side's state from an entry's history when the same file is merged a second time. The first merge put that state into the history; the second took it for deleted on the other side, because there it is the current state and not part of the history. An app that merges without saving in between, and then merges again, lost the other side's edit.
@@ -19,6 +22,7 @@ The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/kee
 ### Tests
 - Property-based tests of `merge` with fast-check: random edits on up to three devices syncing through one file, and on two copies merged either way and twice (`test/format/kdbx.merge-properties.spec.ts`).
 - Decompression limit for KDBX 3 and 4 payloads and for compressed binaries in XML, one budget for all of a load, `Infinity`, broken GZip data and invalid limits.
+- `kdbx.merge.spec.ts` gives its test entry a fixed expiry time. It had the time of its creation, so a test whose two databases were built across a second boundary failed now and then.
 
 ## 3.2.0 – 2026-12-18
 
