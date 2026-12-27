@@ -1232,6 +1232,8 @@ describe('Kdbx.merge', () => {
         entry.tags = ['tags1'];
         entry.times.lastModTime = dt.upd3;
         entry.times.locationChanged = dt.upd1;
+        // fixed, so that two test databases built across a second boundary hold the same state
+        entry.times.expiryTime = dt.created;
         entry.fields = new Map([
             ['Title', 'er1'],
             ['Password', 'pass']

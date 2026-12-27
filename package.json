@@ -1,6 +1,6 @@
 {
   "name": "@keenext/kdbxweb",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "Fork of keeweb/kdbxweb maintained for KeeNext, see FORK.md",
   "license": "MIT",
   "repository": {
@@ -37,7 +37,7 @@
     "prepublishOnly": "npm run build && npm test"
   },
   "dependencies": {
-    "fflate": "^0.8.3"
+    "fflate": "^0.8.4"
   },
   "devDependencies": {
     "@types/expect.js": "^0.3.32",
