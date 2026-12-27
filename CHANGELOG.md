@@ -12,7 +12,12 @@ The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/kee
 ### Changed
 - Broken GZip data fails with `KdbxError` `FileCorrupt` instead of fflate's own error.
 
+### Fixed
+- `merge` no longer drops the other side's state from an entry's history when the same file is merged a second time. The first merge put that state into the history; the second took it for deleted on the other side, because there it is the current state and not part of the history. An app that merges without saving in between, and then merges again, lost the other side's edit.
+- Groups that the two sides moved into each other keep the place the first `merge` gave them. A group placed against its newer move, to keep the tree connected, kept its older move time, so the next `merge` with either side moved it again. It is now dated a second after both moves.
+
 ### Tests
+- Property-based tests of `merge` with fast-check: random edits on up to three devices syncing through one file, and on two copies merged either way and twice (`test/format/kdbx.merge-properties.spec.ts`).
 - Decompression limit for KDBX 3 and 4 payloads and for compressed binaries in XML, one budget for all of a load, `Infinity`, broken GZip data and invalid limits.
 
 ## 3.2.0 – 2026-12-18
