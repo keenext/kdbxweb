@@ -4,6 +4,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the
 
 The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/keeweb/kdbxweb)), taken from its release notes and numbered as its git tags are.
 
+## Unreleased
+
+### Tests
+- The tests run on Node 20.19 again: fast-check, used by the property-based merge tests, is held at 4, since 5 needs Node 22.12. `npm publish` runs the tests and failed on Node 20.
+
 ## 3.3.0 – 2026-12-27
 
 ### Security
