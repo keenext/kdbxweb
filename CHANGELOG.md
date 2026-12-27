@@ -4,6 +4,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the
 
 The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/keeweb/kdbxweb)), taken from its release notes and numbered as its git tags are.
 
+## Unreleased
+
+### Fixed
+- `header.masterSeed` keeps its value after loading and saving. Deriving the key zeroed it, although the header owns it and the file stores it in plain text.
+
+### Tests
+- The master seed after saving and loading equals the one in the file, for KDBX 3 and 4.
+
 ## 3.3.0 – 2026-12-27
 
 ### Security
