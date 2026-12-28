@@ -321,6 +321,15 @@ describe('XmlUtils', () => {
             const bytes = XmlUtils.getBytes(xml.documentElement);
             expect(bytes).to.be(undefined);
         });
+
+        it('fails on malformed base64 as a corrupt file', () => {
+            const xml = XmlUtils.parse('<UUID>not base64!</UUID>');
+            expect(() => XmlUtils.getBytes(xml.documentElement)).to.throwException((e) => {
+                expect(e).to.be.a(KdbxError);
+                expect(e.code).to.be(Consts.ErrorCodes.FileCorrupt);
+                expect(e.message).to.contain('UUID');
+            });
+        });
     });
 
     describe('setBytes', () => {
@@ -396,6 +405,22 @@ describe('XmlUtils', () => {
             const xml = XmlUtils.parse('<item>JoU/Fe4cIAA=</item>');
             const dt = XmlUtils.getDate(xml.documentElement);
             expect(dt!.toISOString()).to.be('9999-12-31T23:59:59.000Z');
+        });
+
+        it('reads text dates without a time, also with spaces around them', () => {
+            for (const text of ['2024-01-02', ' 2024-01-02\n']) {
+                const xml = XmlUtils.parse(`<item>${text}</item>`);
+                expect(XmlUtils.getDate(xml.documentElement)!.toISOString()).to.be(
+                    '2024-01-02T00:00:00.000Z'
+                );
+            }
+        });
+
+        it('returns undefined for what is neither a date nor base64', () => {
+            for (const text of ['yesterday', 'A', '#', '-1', '2024.01.02']) {
+                const xml = XmlUtils.parse(`<item>${text}</item>`);
+                expect(XmlUtils.getDate(xml.documentElement)).to.be(undefined);
+            }
         });
 
         it('returns undefined for unparsable text dates', () => {
@@ -652,6 +677,16 @@ describe('XmlUtils', () => {
             );
             const res = XmlUtils.getProtectedBinary(xml.documentElement, gunzip);
             expect(ByteUtils.bytesToString(res as ArrayBuffer)).to.be('abc');
+        });
+
+        it('fails on malformed base64 as a corrupt file', () => {
+            const xml = XmlUtils.parse('<Binary>YW-j</Binary>');
+            expect(() => XmlUtils.getProtectedBinary(xml.documentElement, gunzip)).to.throwException(
+                (e) => {
+                    expect(e).to.be.a(KdbxError);
+                    expect(e.code).to.be(Consts.ErrorCodes.FileCorrupt);
+                }
+            );
         });
     });
 
