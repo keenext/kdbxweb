@@ -83,6 +83,35 @@ describe('Kdbx', () => {
             });
     });
 
+    it('generates FileCorrupt for malformed base64 in an xml file', async () => {
+        const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString(''));
+        const xml = kdbxweb.ByteUtils.bytesToString(TestResources.demoXml).toString();
+        const broken = xml.replace(/<UUID>[^<]+<\/UUID>/, '<UUID>not-base64</UUID>');
+        expect(broken).not.to.be(xml);
+        try {
+            await kdbxweb.Kdbx.loadXml(broken, cred);
+        } catch (e) {
+            expect(e).to.be.a(kdbxweb.KdbxError);
+            expect((e as kdbxweb.KdbxError).code).to.be(kdbxweb.Consts.ErrorCodes.FileCorrupt);
+            return;
+        }
+        throw new Error('Not expected to load');
+    });
+
+    it('reads text dates without a time in an xml file', async () => {
+        const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString(''));
+        const xml = kdbxweb.ByteUtils.bytesToString(TestResources.demoXml).toString();
+        const dated = xml.replace(
+            /<CreationTime>[^<]+<\/CreationTime>/,
+            '<CreationTime>2024-01-02</CreationTime>'
+        );
+        expect(dated).not.to.be(xml);
+        const db = await kdbxweb.Kdbx.loadXml(dated, cred);
+        expect(db.getDefaultGroup().times.creationTime!.toISOString()).to.be(
+            '2024-01-02T00:00:00.000Z'
+        );
+    });
+
     it('loads utf8 uncompressed file', () => {
         const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString('пароль'));
         return kdbxweb.Kdbx.load(TestResources.cyrillicKdbx, cred).then((db) => {
