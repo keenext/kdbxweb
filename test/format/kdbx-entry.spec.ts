@@ -110,8 +110,11 @@ describe('KdbxEntry', () => {
             copy.fields.set('Title', ProtectedValue.fromString('title'));
             copy.binaries.set('protected', new Uint8Array([2]).buffer);
             copy.times.expiryTime = new Date(2024, 0, 1, 12, 0, 0);
-            copy.customData!.set('empty', { value: '' });
+            copy.customData!.set('unset', { value: undefined });
+            copy.customData!.set('null', { value: null as unknown as string });
             expect(source.hasSameState(copy)).to.be(true);
+            copy.customData!.set('empty', { value: '' });
+            expect(source.hasSameState(copy)).to.be(false);
         });
     });
 });
