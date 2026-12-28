@@ -1,3 +1,6 @@
+import { ErrorCodes } from '../defs/consts';
+import { KdbxError } from '../errors/kdbx-error';
+
 class Int64 {
     public readonly lo: number;
     public readonly hi: number;
@@ -10,7 +13,7 @@ class Int64 {
     get value(): number {
         if (this.hi) {
             if (this.hi >= 0x200000) {
-                throw new Error('too large number');
+                throw new KdbxError(ErrorCodes.Unsupported, 'number of 2^53 or more');
             }
             return this.hi * 0x100000000 + this.lo;
         }
@@ -23,7 +26,7 @@ class Int64 {
 
     static from(value: number): Int64 {
         if (value > 0x1fffffffffffff) {
-            throw new Error('too large number');
+            throw new KdbxError(ErrorCodes.InvalidArg, 'number of 2^53 or more');
         }
         const lo = value >>> 0;
         const hi = ((value - lo) / 0x100000000) >>> 0;

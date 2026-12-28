@@ -60,6 +60,25 @@ describe('Kdbx', () => {
         expect(db.versionIsAtLeast(4, 2)).to.be(false);
     });
 
+    for (const version of [3, 4] as const) {
+        it(`keeps the header's master seed after deriving the key, KDBX ${version}`, async () => {
+            const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString('demo'));
+            const db = kdbxweb.Kdbx.create(cred, 'seed');
+            db.setVersion(version);
+            db.setKdf(kdbxweb.Consts.KdfId.Aes);
+            const file = await db.save();
+            const written = kdbxweb.KdbxHeader.read(
+                new kdbxweb.BinaryStream(file.slice(0)),
+                new kdbxweb.KdbxContext({ kdbx: new kdbxweb.Kdbx() })
+            ).masterSeed!;
+            expect(new Uint8Array(written).some((byte) => byte !== 0)).to.be(true);
+            expect(new Uint8Array(db.header.masterSeed!)).to.eql(new Uint8Array(written));
+
+            const loaded = await kdbxweb.Kdbx.load(file, cred);
+            expect(new Uint8Array(loaded.header.masterSeed!)).to.eql(new Uint8Array(written));
+        });
+    }
+
     it('loads simple xml file', () => {
         const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString(''));
         const xml = kdbxweb.ByteUtils.bytesToString(TestResources.demoXml).toString();
@@ -81,6 +100,35 @@ describe('Kdbx', () => {
                 expect(e.code).to.be(kdbxweb.Consts.ErrorCodes.FileCorrupt);
                 expect(e.message).to.contain('bad xml');
             });
+    });
+
+    it('generates FileCorrupt for malformed base64 in an xml file', async () => {
+        const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString(''));
+        const xml = kdbxweb.ByteUtils.bytesToString(TestResources.demoXml).toString();
+        const broken = xml.replace(/<UUID>[^<]+<\/UUID>/, '<UUID>not-base64</UUID>');
+        expect(broken).not.to.be(xml);
+        try {
+            await kdbxweb.Kdbx.loadXml(broken, cred);
+        } catch (e) {
+            expect(e).to.be.a(kdbxweb.KdbxError);
+            expect((e as kdbxweb.KdbxError).code).to.be(kdbxweb.Consts.ErrorCodes.FileCorrupt);
+            return;
+        }
+        throw new Error('Not expected to load');
+    });
+
+    it('reads text dates without a time in an xml file', async () => {
+        const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString(''));
+        const xml = kdbxweb.ByteUtils.bytesToString(TestResources.demoXml).toString();
+        const dated = xml.replace(
+            /<CreationTime>[^<]+<\/CreationTime>/,
+            '<CreationTime>2024-01-02</CreationTime>'
+        );
+        expect(dated).not.to.be(xml);
+        const db = await kdbxweb.Kdbx.loadXml(dated, cred);
+        expect(db.getDefaultGroup().times.creationTime!.toISOString()).to.be(
+            '2024-01-02T00:00:00.000Z'
+        );
     });
 
     it('loads utf8 uncompressed file', () => {
@@ -1013,6 +1061,21 @@ describe('Kdbx', () => {
         });
     });
 
+    it('keeps empty custom data values through save and load', async () => {
+        const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString('demo'));
+        const db = kdbxweb.Kdbx.create(cred, 'empty values');
+        db.setKdf(kdbxweb.Consts.KdfId.Aes);
+        db.meta.customData.set('meta', { value: '' });
+        db.getDefaultGroup().customData = new Map([['group', { value: '' }]]);
+        db.createEntry(db.getDefaultGroup()).customData = new Map([['entry', { value: '' }]]);
+        const loaded = await kdbxweb.Kdbx.load(await db.save(), cred);
+        expect(loaded.meta.customData.get('meta')?.value).to.be('');
+        expect([...loaded.getDefaultGroup().customData!]).to.eql([['group', { value: '' }]]);
+        expect([...loaded.getDefaultGroup().entries[0].customData!]).to.eql([
+            ['entry', { value: '' }]
+        ]);
+    });
+
     it('imports custom data but not the previous parent group of another file', () => {
         const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString('demo'));
         const source = kdbxweb.Kdbx.create(cred, 'source');
@@ -1244,6 +1307,7 @@ describe('Kdbx', () => {
             const entry = db.createEntry(db.getDefaultGroup());
             entry.qualityCheck = true;
             entry.tags = ['entry tags are KDBX 4.0'];
+            db.meta.customData.set('unset', { value: undefined, lastModified: time });
             const loaded = await kdbxweb.Kdbx.load(await db.save(), cred());
             expect(`${loaded.versionMajor}.${loaded.versionMinor}`).to.be('4.0');
         });

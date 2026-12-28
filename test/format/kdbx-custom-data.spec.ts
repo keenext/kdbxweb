@@ -106,7 +106,7 @@ describe('KdbxCustomData', () => {
         );
     });
 
-    it('skips keys without values', () => {
+    it('skips keys whose value is undefined or null and keeps empty values', () => {
         const xml = XmlUtils.create('root');
         KdbxCustomData.write(
             xml.documentElement,
@@ -114,13 +114,26 @@ describe('KdbxCustomData', () => {
             new Map<string, KdbxCustomDataItem>([
                 ['k1', { value: 'v1' }],
                 ['k2', { value: '' }],
-                ['k3', { value: undefined }]
+                ['k3', { value: undefined }],
+                ['k4', { value: null as unknown as string }]
             ])
         );
         expect(XmlUtils.serialize(<Document>(<unknown>xml.documentElement))).to.eql(
             '<root><CustomData>' +
                 '<Item><Key>k1</Key><Value>v1</Value></Item>' +
+                '<Item><Key>k2</Key><Value/></Item>' +
                 '</CustomData></root>'
+        );
+    });
+
+    it('writes back an empty value it read', () => {
+        const xml = XmlUtils.parse('<CustomData><Item><Key>k</Key><Value></Value></Item></CustomData>');
+        const cd = KdbxCustomData.read(xml.documentElement);
+        expect([...cd.entries()]).to.eql([['k', { value: '' }]]);
+        const out = XmlUtils.create('root');
+        KdbxCustomData.write(out.documentElement, ctx, cd);
+        expect(XmlUtils.serialize(<Document>(<unknown>out.documentElement))).to.eql(
+            '<root><CustomData><Item><Key>k</Key><Value/></Item></CustomData></root>'
         );
     });
 });

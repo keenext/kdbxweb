@@ -1,5 +1,7 @@
 import expect from 'expect.js';
-import { Int64 } from '../../lib';
+import { Consts, Int64, KdbxError } from '../../lib';
+
+const { ErrorCodes } = Consts;
 
 describe('Int64', () => {
     it('creates empty int64', () => {
@@ -37,7 +39,8 @@ describe('Int64', () => {
     it('throws error for too high number conversion', () => {
         const i = new Int64(0xffffffff, 0xffffffff);
         expect(() => i.value).to.throwException((e) => {
-            expect(e.message).to.be('too large number');
+            expect(e).to.be.a(KdbxError);
+            expect(e.code).to.be(ErrorCodes.Unsupported);
         });
     });
 
@@ -46,7 +49,8 @@ describe('Int64', () => {
             // eslint-disable-next-line no-loss-of-precision
             Int64.from(0xffffffffffffff);
         }).to.throwException((e) => {
-            expect(e.message).to.be('too large number');
+            expect(e).to.be.a(KdbxError);
+            expect(e.code).to.be(ErrorCodes.InvalidArg);
         });
     });
 });

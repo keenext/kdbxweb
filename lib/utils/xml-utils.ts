@@ -14,6 +14,8 @@ const EpochSeconds = 62135596800;
 const LatestDateMs = Date.UTC(9999, 11, 31, 23, 59, 59);
 // Whitespace around separators is trimmed after splitting: matching it here takes quadratic time on long runs of it.
 const TagsSplitRegex = /[;,:]/;
+// Text dates are ISO 8601; binary dates are base64, which has neither '-' nor ':'.
+const TextDateRegex = /^\d{4}-\d{2}-\d{2}/;
 
 // Values of nodes marked Protected="True", held beside the DOM rather than on its nodes.
 const protectedValues = new WeakMap<Node, ProtectedValue>();
@@ -183,9 +185,18 @@ export function setTags(node: Node, tags: string[]): void {
     setText(node, tags.join(', '));
 }
 
+/** Decodes base64 read from a file; malformed base64 fails as `FileCorrupt`. */
+function fileBase64ToBytes(node: Node, text: string): Uint8Array {
+    try {
+        return base64ToBytes(text);
+    } catch {
+        throw new KdbxError(ErrorCodes.FileCorrupt, `bad base64 in ${node.nodeName}`);
+    }
+}
+
 export function getBytes(node: Node): ArrayBuffer | undefined {
     const text = getText(node);
-    return text ? arrayToBuffer(base64ToBytes(text)) : undefined;
+    return text ? arrayToBuffer(fileBase64ToBytes(node, text)) : undefined;
 }
 
 export function setBytes(node: Node, bytes: ArrayBuffer | Uint8Array | string | undefined): void {
@@ -198,18 +209,24 @@ export function setBytes(node: Node, bytes: ArrayBuffer | Uint8Array | string | 
 /**
  * Binary dates after 9999-12-31 (KeePassDX writes some far beyond) are clamped to it,
  * so they keep comparing as latest and can be written back.
- * Text dates that do not parse, and binary values shorter than 8 bytes, read as absent.
+ * Text dates that do not parse, malformed base64 and binary values shorter than 8 bytes
+ * read as absent.
  */
 export function getDate(node: Node): Date | undefined {
-    const text = getText(node);
+    const text = getText(node)?.trim();
     if (!text) {
         return undefined;
     }
-    if (text.indexOf(':') > 0) {
+    if (TextDateRegex.test(text) || text.indexOf(':') > 0) {
         const date = new Date(text);
         return isNaN(date.getTime()) ? undefined : date;
     }
-    const bytes = base64ToBytes(text);
+    let bytes: Uint8Array;
+    try {
+        bytes = base64ToBytes(text);
+    } catch {
+        return undefined;
+    }
     if (bytes.byteLength < 8) {
         return undefined;
     }
@@ -312,7 +329,7 @@ export function getProtectedBinary(
         return undefined;
     }
     const compressed = strToBoolean((<Element>node).getAttribute(XmlNames.Attr.Compressed));
-    let bytes = base64ToBytes(text);
+    let bytes = fileBase64ToBytes(node, text);
     if (compressed) {
         bytes = gunzip(bytes);
     }
