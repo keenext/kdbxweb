@@ -20,6 +20,7 @@ The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/kee
 - Malformed base64 in XML values, binaries and a whole XML file, text dates without a time or with spaces around them, values that are neither date nor base64, and the error codes of `Int64`.
 - Empty and unset custom data values through writing, reading back, `hasSameState`, the KDBX 4.1 check and a save and load.
 - The master seed after saving and loading equals the one in the file, for KDBX 3 and 4.
+- The tests run on Node 20.19 again: fast-check, used by the property-based merge tests, is held at 4, since 5 needs Node 22.12. `npm publish` runs the tests and failed on Node 20.
 
 ## 3.3.0 – 2026-12-27
 
