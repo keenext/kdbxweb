@@ -271,7 +271,7 @@ export class KdbxFormat {
             all.set(new Uint8Array(keyHash), masterSeed.byteLength + chalRespLength);
             return await CryptoEngine.sha256(arrayToBuffer(all));
         } finally {
-            for (const buffer of [credHash, chalResp, encKey, keyHash, all, masterSeed]) {
+            for (const buffer of [credHash, chalResp, encKey, keyHash, all]) {
                 if (buffer) {
                     zeroBuffer(buffer);
                 }
@@ -371,7 +371,7 @@ export class KdbxFormat {
             ]);
             return { cipherKey, hmacKey };
         } finally {
-            for (const buffer of [credHash, encKey, keyWithSeed, cipherKeySource, masterSeed]) {
+            for (const buffer of [credHash, encKey, keyWithSeed, cipherKeySource]) {
                 if (buffer) {
                     zeroBuffer(buffer);
                 }

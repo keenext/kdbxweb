@@ -60,6 +60,25 @@ describe('Kdbx', () => {
         expect(db.versionIsAtLeast(4, 2)).to.be(false);
     });
 
+    for (const version of [3, 4] as const) {
+        it(`keeps the header's master seed after deriving the key, KDBX ${version}`, async () => {
+            const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString('demo'));
+            const db = kdbxweb.Kdbx.create(cred, 'seed');
+            db.setVersion(version);
+            db.setKdf(kdbxweb.Consts.KdfId.Aes);
+            const file = await db.save();
+            const written = kdbxweb.KdbxHeader.read(
+                new kdbxweb.BinaryStream(file.slice(0)),
+                new kdbxweb.KdbxContext({ kdbx: new kdbxweb.Kdbx() })
+            ).masterSeed!;
+            expect(new Uint8Array(written).some((byte) => byte !== 0)).to.be(true);
+            expect(new Uint8Array(db.header.masterSeed!)).to.eql(new Uint8Array(written));
+
+            const loaded = await kdbxweb.Kdbx.load(file, cred);
+            expect(new Uint8Array(loaded.header.masterSeed!)).to.eql(new Uint8Array(written));
+        });
+    }
+
     it('loads simple xml file', () => {
         const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString(''));
         const xml = kdbxweb.ByteUtils.bytesToString(TestResources.demoXml).toString();
