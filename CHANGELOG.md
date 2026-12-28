@@ -4,10 +4,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the
 
 The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/keeweb/kdbxweb)), taken from its release notes and numbered as its git tags are.
 
-## Unreleased
+## 3.4.0 – 2026-12-28
+
+### Added
+- `KdbxCustomData.isWritten(item)`: whether saving stores an item of custom data (a value that is neither `undefined` nor `null`).
 
 ### Changed
 - `Int64` throws `KdbxError` instead of a plain `Error` with the message `too large number`: `Unsupported` when `value` is read for a number of 2^53 or more, `InvalidArg` when `Int64.from` gets one.
+- Updated the development dependencies' own dependencies within their ranges, among them vite to 8.4.6, rolldown to 1.6.0 and postcss to 8.5.35. They keep Node 20.19 as their lowest version.
 
 ### Fixed
 - Malformed base64 in XML, such as in a UUID or an attachment, fails with `KdbxError` `FileCorrupt` instead of a `DOMException`.
