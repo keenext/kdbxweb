@@ -14,6 +14,13 @@ export class KdbxCustomData {
         return new Map([...customData].map(([key, item]) => [key, { ...item }]));
     }
 
+    /** Whether `write` stores the item: an empty value is stored, an unset or null one is not. */
+    static isWritten(
+        item: KdbxCustomDataItem | undefined
+    ): item is KdbxCustomDataItem & { value: string } {
+        return item?.value != null;
+    }
+
     static read(node: Node): KdbxCustomDataMap {
         const customData = new Map<string, KdbxCustomDataItem>();
         for (let i = 0, cn = node.childNodes, len = cn.length; i < len; i++) {
@@ -35,7 +42,7 @@ export class KdbxCustomData {
         }
         const node = XmlUtils.addChildNode(parentNode, XmlNames.Elem.CustomData);
         for (const [key, item] of customData) {
-            if (item?.value) {
+            if (this.isWritten(item)) {
                 const itemNode = XmlUtils.addChildNode(node, XmlNames.Elem.StringDictExItem);
                 XmlUtils.setText(XmlUtils.addChildNode(itemNode, XmlNames.Elem.Key), key);
                 XmlUtils.setText(XmlUtils.addChildNode(itemNode, XmlNames.Elem.Value), item.value);

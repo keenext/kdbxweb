@@ -12,9 +12,12 @@ The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/kee
 ### Fixed
 - Malformed base64 in XML, such as in a UUID or an attachment, fails with `KdbxError` `FileCorrupt` instead of a `DOMException`.
 - Text dates without a time, such as `2024-01-02`, are read as dates, in UTC also with spaces around them. They were taken for base64 and failed to load; a date value that is neither an ISO date, nor text with a colon, nor base64 reads as absent.
+- Custom data items with an empty value, of the database, groups and entries, survive saving. They were read but left out when writing. An item set to `''` is therefore kept in the file and, in `hasSameState` and merging, differs from a missing one; `customData.delete(key)` removes an item, as does a value of `undefined` or `null`.
+- An item of custom data whose value is unset no longer raises the file to KDBX 4.1 because of its modification time; it is not written.
 
 ### Tests
 - Malformed base64 in XML values, binaries and a whole XML file, text dates without a time or with spaces around them, values that are neither date nor base64, and the error codes of `Int64`.
+- Empty and unset custom data values through writing, reading back, `hasSameState`, the KDBX 4.1 check and a save and load.
 
 ## 3.3.0 – 2026-12-27
 

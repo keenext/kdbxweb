@@ -12,7 +12,7 @@ import { KdbxFormat } from './kdbx-format';
 import { KdbxEntry, KdbxEntryEditState } from './kdbx-entry';
 import { KdbxUuid } from './kdbx-uuid';
 import { KdbxContext } from './kdbx-context';
-import { KdbxCustomDataMap } from './kdbx-custom-data';
+import { KdbxCustomData, KdbxCustomDataMap } from './kdbx-custom-data';
 import { KdbxTimes } from './kdbx-times';
 
 export interface KdbxEditState {
@@ -857,7 +857,8 @@ export class Kdbx {
      */
     hasKdbx41Values(ignoreMoves = false): boolean {
         const hasTimes = (customData: KdbxCustomDataMap | undefined) =>
-            !!customData && [...customData.values()].some((item) => item.lastModified);
+            !!customData &&
+            [...customData.values()].some((item) => KdbxCustomData.isWritten(item) && item.lastModified);
         if (hasTimes(this.meta.customData)) {
             return true;
         }

@@ -1042,6 +1042,21 @@ describe('Kdbx', () => {
         });
     });
 
+    it('keeps empty custom data values through save and load', async () => {
+        const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString('demo'));
+        const db = kdbxweb.Kdbx.create(cred, 'empty values');
+        db.setKdf(kdbxweb.Consts.KdfId.Aes);
+        db.meta.customData.set('meta', { value: '' });
+        db.getDefaultGroup().customData = new Map([['group', { value: '' }]]);
+        db.createEntry(db.getDefaultGroup()).customData = new Map([['entry', { value: '' }]]);
+        const loaded = await kdbxweb.Kdbx.load(await db.save(), cred);
+        expect(loaded.meta.customData.get('meta')?.value).to.be('');
+        expect([...loaded.getDefaultGroup().customData!]).to.eql([['group', { value: '' }]]);
+        expect([...loaded.getDefaultGroup().entries[0].customData!]).to.eql([
+            ['entry', { value: '' }]
+        ]);
+    });
+
     it('imports custom data but not the previous parent group of another file', () => {
         const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString('demo'));
         const source = kdbxweb.Kdbx.create(cred, 'source');
@@ -1273,6 +1288,7 @@ describe('Kdbx', () => {
             const entry = db.createEntry(db.getDefaultGroup());
             entry.qualityCheck = true;
             entry.tags = ['entry tags are KDBX 4.0'];
+            db.meta.customData.set('unset', { value: undefined, lastModified: time });
             const loaded = await kdbxweb.Kdbx.load(await db.save(), cred());
             expect(`${loaded.versionMajor}.${loaded.versionMinor}`).to.be('4.0');
         });
