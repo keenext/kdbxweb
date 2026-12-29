@@ -211,6 +211,23 @@ export class Kdbx {
     }
 
     /**
+     * Every group and entry in the file. A malformed file can have more than one root group;
+     * the ones after the default group are saved too, so whatever counts what the file uses
+     * walks them as well.
+     */
+    private *allGroupsAndEntries(): IterableIterator<KdbxGroup | KdbxEntry> {
+        for (const group of this.groups) {
+            yield* group.allGroupsAndEntries();
+        }
+    }
+
+    private *allEntries(): IterableIterator<KdbxEntry> {
+        for (const group of this.groups) {
+            yield* group.allEntries();
+        }
+    }
+
+    /**
      * Get a group by uuid, returns undefined if it's not found
      */
     getGroup(uuid: KdbxUuid | string, parentGroup?: KdbxGroup): KdbxGroup | undefined {
@@ -400,7 +417,7 @@ export class Kdbx {
                 }
             }
         };
-        for (const item of this.getDefaultGroup().allGroupsAndEntries()) {
+        for (const item of this.allGroupsAndEntries()) {
             if (item instanceof KdbxEntry) {
                 if (item.history.length > historyMaxItems) {
                     item.removeHistory(0, item.history.length - historyMaxItems);
@@ -623,7 +640,7 @@ export class Kdbx {
      */
     private applyCustomIconDeletions(deleted: Map<string, Date>): void {
         const lastUse = new Map<string, Date>();
-        for (const item of this.getDefaultGroup().allGroupsAndEntries()) {
+        for (const item of this.allGroupsAndEntries()) {
             const id = item.customIcon?.id;
             const time = item.times.lastModTime;
             const known = id ? lastUse.get(id) : undefined;
@@ -645,7 +662,7 @@ export class Kdbx {
                 this.meta.customIcons.delete(id);
             }
         }
-        for (const item of this.getDefaultGroup().allGroupsAndEntries()) {
+        for (const item of this.allGroupsAndEntries()) {
             const states = item instanceof KdbxEntry ? [item, ...item.history] : [item];
             for (const state of states) {
                 const id = state.customIcon?.id;
@@ -674,7 +691,7 @@ export class Kdbx {
         const editingState: KdbxEditState = {
             entries: {}
         };
-        for (const entry of this.getDefaultGroup().allEntries()) {
+        for (const entry of this.allEntries()) {
             if (entry._editState && entry.uuid && editingState.entries) {
                 editingState.entries[entry.uuid.id] = entry._editState;
             }
@@ -691,7 +708,7 @@ export class Kdbx {
      * @param editingState - result of getLocalEditState invoked before on saving the db
      */
     setLocalEditState(editingState: KdbxEditState): void {
-        for (const entry of this.getDefaultGroup().allEntries()) {
+        for (const entry of this.allEntries()) {
             if (editingState.entries?.[entry.uuid.id]) {
                 entry._editState = editingState.entries[entry.uuid.id];
             }
@@ -708,7 +725,7 @@ export class Kdbx {
      * - discard any previous state obtained by getLocalEditState call before
      */
     removeLocalEditState(): void {
-        for (const entry of this.getDefaultGroup().allEntries()) {
+        for (const entry of this.allEntries()) {
             entry._editState = undefined;
         }
         this.meta._editState = undefined;
@@ -750,6 +767,9 @@ export class Kdbx {
             remotePlace: new Set<string>(),
             placeTimes: new Map<string, Date>()
         };
+        // Only the default group's tree: merge matches the two default groups and places
+        // remote items within it. Other root groups are not merged: the local ones stay as
+        // they are, changes in the remote ones are not taken over.
         for (const item of this.getDefaultGroup().allGroupsAndEntries()) {
             // Entries and groups share one id space: tombstones name an object by id alone.
             if (objectMap.entries.has(item.uuid.id) || objectMap.groups.has(item.uuid.id)) {
@@ -867,17 +887,15 @@ export class Kdbx {
                 return true;
             }
         }
-        for (const group of this.groups) {
-            for (const item of group.allGroupsAndEntries()) {
-                const states = item instanceof KdbxEntry ? [item, ...item.history] : [item];
-                for (const state of states) {
-                    const moved = !ignoreMoves && state.previousParentGroup !== undefined;
-                    if (moved || hasTimes(state.customData)) {
-                        return true;
-                    }
-                    if (state instanceof KdbxGroup ? state.tags.length : state.qualityCheck === false) {
-                        return true;
-                    }
+        for (const item of this.allGroupsAndEntries()) {
+            const states = item instanceof KdbxEntry ? [item, ...item.history] : [item];
+            for (const state of states) {
+                const moved = !ignoreMoves && state.previousParentGroup !== undefined;
+                if (moved || hasTimes(state.customData)) {
+                    return true;
+                }
+                if (state instanceof KdbxGroup ? state.tags.length : state.qualityCheck === false) {
+                    return true;
                 }
             }
         }
