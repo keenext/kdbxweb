@@ -4,6 +4,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the
 
 The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/keeweb/kdbxweb)), taken from its release notes and numbered as its git tags are.
 
+## [Unreleased]
+
+### Fixed
+- `cleanup({ binaries: true })`, which `merge` also calls, keeps the attachments of entries in root groups after the first one. A malformed file with more than one group in `<Root>` lost them on the next save; custom icons used there and the local edit state of their entries are kept too (#20).
+
+### Tests
+- Attachments, custom icons and edit state of entries in a second root group, through `cleanup`, `merge` and a save and load.
+
 ## 3.4.0 – 2026-12-28
 
 ### Added

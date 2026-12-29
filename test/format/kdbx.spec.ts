@@ -1015,6 +1015,67 @@ describe('Kdbx', () => {
         });
     });
 
+    it('keeps attachments and icons used under a second root group', async () => {
+        const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString('demo'));
+        const db = kdbxweb.Kdbx.create(cred, 'example');
+        db.header.setKdf(kdbxweb.Consts.KdfId.Aes);
+        const secondRoot = kdbxweb.KdbxGroup.create('second root');
+        db.groups.push(secondRoot);
+        const entry = db.createEntry(secondRoot);
+        const data = new Uint8Array([1, 2, 3]).buffer;
+        entry.binaries.set('file.bin', await db.createBinary(data));
+        const icon = kdbxweb.KdbxUuid.random();
+        db.meta.customIcons.set(icon.id, { data: new Uint8Array([4]).buffer });
+        secondRoot.customIcon = icon;
+
+        db.cleanup({ binaries: true, customIcons: true });
+        expect(db.binaries.getAll().map((e) => e.value)).to.eql([data]);
+        expect(db.meta.customIcons.has(icon.id)).to.be(true);
+
+        const loaded = await kdbxweb.Kdbx.load(await db.save(), cred);
+        expect(loaded.groups.length).to.be(2);
+        const binary = loaded.groups[1].entries[0].binaries.get('file.bin');
+        expect(binary && kdbxweb.KdbxBinaries.isKdbxBinaryWithHash(binary)).to.be(true);
+        expect(loaded.meta.customIcons.has(icon.id)).to.be(true);
+    });
+
+    it('keeps a second root group and its attachments when merging', async () => {
+        const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString('demo'));
+        const remote = kdbxweb.Kdbx.create(cred, 'example');
+        remote.header.setKdf(kdbxweb.Consts.KdfId.Aes);
+        const local = await kdbxweb.Kdbx.load(await remote.save(), cred);
+        remote.createEntry(remote.getDefaultGroup()).fields.set('Title', 'remote edit');
+        local.createEntry(local.getDefaultGroup()).fields.set('Title', 'local edit');
+
+        const secondRoot = kdbxweb.KdbxGroup.create('second root');
+        local.groups.push(secondRoot);
+        const data = new Uint8Array([1, 2, 3]).buffer;
+        local.createEntry(secondRoot).binaries.set('file.bin', await local.createBinary(data));
+
+        local.merge(remote);
+        expect(local.groups[1]).to.be(secondRoot);
+        expect(local.binaries.getAll().map((e) => e.value)).to.eql([data]);
+        expect(local.getDefaultGroup().entries.length).to.be(2);
+    });
+
+    it('keeps the edit state of entries under a second root group', () => {
+        const db = kdbxweb.Kdbx.create(
+            new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString('demo')),
+            'example'
+        );
+        const secondRoot = kdbxweb.KdbxGroup.create('second root');
+        db.groups.push(secondRoot);
+        const entry = db.createEntry(secondRoot);
+        entry._editState = { added: [Date.now()], deleted: [] };
+
+        const state = db.getLocalEditState();
+        expect(state.entries?.[entry.uuid.id]).to.be(entry._editState);
+        db.removeLocalEditState();
+        expect(entry._editState).to.be(undefined);
+        db.setLocalEditState(state);
+        expect(entry._editState).to.be(state.entries?.[entry.uuid.id]);
+    });
+
     it('imports an entry from another file', function () {
         const cred = new kdbxweb.Credentials(
             kdbxweb.ProtectedValue.fromString('demo'),
