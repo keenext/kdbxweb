@@ -1058,6 +1058,38 @@ describe('Kdbx', () => {
         expect(local.getDefaultGroup().entries.length).to.be(2);
     });
 
+    it('counts icon use under a second root group when merging icon deletions', async () => {
+        const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString('demo'));
+        const local = kdbxweb.Kdbx.create(cred, 'example');
+        local.header.setKdf(kdbxweb.Consts.KdfId.Aes);
+        const secondRoot = kdbxweb.KdbxGroup.create('second root');
+        local.groups.push(secondRoot);
+        const usedLater = local.createEntry(secondRoot);
+        const usedBefore = local.createEntry(secondRoot);
+        const keptIcon = kdbxweb.KdbxUuid.random();
+        const deletedIcon = kdbxweb.KdbxUuid.random();
+        for (const icon of [keptIcon, deletedIcon]) {
+            local.meta.customIcons.set(icon.id, { data: new Uint8Array([4]).buffer });
+        }
+        const remote = await kdbxweb.Kdbx.load(await local.save(), cred);
+
+        const deletionTime = new Date('2026-01-02T00:00:00Z');
+        for (const icon of [keptIcon, deletedIcon]) {
+            remote.meta.customIcons.delete(icon.id);
+            remote.addDeletedObject(icon, deletionTime);
+        }
+        usedLater.customIcon = keptIcon;
+        usedLater.times.lastModTime = new Date('2026-01-03T00:00:00Z');
+        usedBefore.customIcon = deletedIcon;
+        usedBefore.times.lastModTime = new Date('2026-01-01T00:00:00Z');
+
+        local.merge(remote);
+        expect(local.meta.customIcons.has(keptIcon.id)).to.be(true);
+        expect(usedLater.customIcon).to.be(keptIcon);
+        expect(local.meta.customIcons.has(deletedIcon.id)).to.be(false);
+        expect(usedBefore.customIcon).to.be(undefined);
+    });
+
     it('keeps the edit state of entries under a second root group', () => {
         const db = kdbxweb.Kdbx.create(
             new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString('demo')),

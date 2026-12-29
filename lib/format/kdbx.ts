@@ -768,7 +768,8 @@ export class Kdbx {
             placeTimes: new Map<string, Date>()
         };
         // Only the default group's tree: merge matches the two default groups and places
-        // remote items within it, so other root groups are kept as they are and not merged.
+        // remote items within it. Other root groups are not merged: the local ones stay as
+        // they are, changes in the remote ones are not taken over.
         for (const item of this.getDefaultGroup().allGroupsAndEntries()) {
             // Entries and groups share one id space: tombstones name an object by id alone.
             if (objectMap.entries.has(item.uuid.id) || objectMap.groups.has(item.uuid.id)) {
