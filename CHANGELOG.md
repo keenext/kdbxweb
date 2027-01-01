@@ -8,9 +8,11 @@ The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/kee
 
 ### Fixed
 - `cleanup({ binaries: true })`, which `merge` also calls, keeps the attachments of entries in root groups after the first one. A malformed file with more than one group in `<Root>` lost them on the next save; custom icons used there and the local edit state of their entries are kept too (#20).
+- `save()` writes the database as it was before the key derivation. In KDBX 4 it wrote the attachments as they were after it, while the XML refers to them by their index: removing one in between, as `cleanup({ binaries: true })` and `merge` do, gave entries the attachment of another entry or none (keenext/keenext#100). A change to the header in between, such as the cipher, and a second `save()` or `saveXml()` at the same time produced files that did not open; `saveXml()` during a save made it fail with `InvalidState` `no xml`.
 
 ### Tests
 - Attachments, custom icons and edit state of entries in a second root group, through `cleanup`, `merge` and a save and load.
+- Removing an attachment and changing the cipher while the key is derived, and saves and XML exports that overlap, in KDBX 3 and 4.
 
 ## 3.4.0 – 2026-12-28
 

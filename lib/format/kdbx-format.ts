@@ -37,10 +37,16 @@ export class KdbxFormat {
     signal: AbortSignal | undefined;
     /** Set by Kdbx.load and Kdbx.loadXml. */
     maxDecompressedBytes: number = Defaults.MaxDecompressedBytes;
+    /** While saving, the header as written; see save(). */
+    private savedHeader: KdbxHeader | undefined;
 
     constructor(kdbx: Kdbx) {
         this.kdbx = kdbx;
         this.ctx = new KdbxContext({ kdbx });
+    }
+
+    private get header(): KdbxHeader {
+        return this.savedHeader ?? this.kdbx.header;
     }
 
     async load(data: ArrayBuffer): Promise<Kdbx> {
@@ -129,63 +135,72 @@ export class KdbxFormat {
         this.kdbx.header.versionMinor = minor;
     }
 
+    /**
+     * The header is read back from what was written, and the XML is built before the key is
+     * derived; in KDBX 4 in one step with the attachments, which the XML refers to by their
+     * index in the pool. Changes made while the key is derived, and other saves or XML
+     * exports of the same database, therefore reach only the next save.
+     */
     async save(): Promise<ArrayBuffer> {
         await this.kdbx.credentials.ready;
         const stm = new BinaryStream();
         this.raiseVersionIfNeeded();
         this.kdbx.header.generateSalts();
         this.kdbx.header.write(stm);
-        if (this.kdbx.versionMajor === 3) {
+        this.savedHeader = KdbxHeader.read(new BinaryStream(stm.getWrittenBytes()), this.ctx);
+        this.savedHeader.protectedStreamKey = this.kdbx.header.protectedStreamKey;
+        this.savedHeader.crsAlgorithm = this.kdbx.header.crsAlgorithm;
+        if (this.header.versionMajor === 3) {
             return this.saveV3(stm);
-        } else if (this.kdbx.versionMajor === 4) {
+        } else if (this.header.versionMajor === 4) {
             return this.saveV4(stm);
         } else {
-            throw new KdbxError(ErrorCodes.InvalidVersion, `bad version: ${this.kdbx.versionMajor}`);
+            throw new KdbxError(ErrorCodes.InvalidVersion, `bad version: ${this.header.versionMajor}`);
         }
     }
 
     private async saveV3(stm: BinaryStream): Promise<ArrayBuffer> {
         this.kdbx.meta.headerHash = await this.getHeaderHash(stm);
-        this.kdbx.buildXml(this.ctx);
+        const xmlDoc = this.takeXml();
         const gen = await this.getProtectSaltGenerator();
-        XmlUtils.updateProtectedValuesSalt(this.requireXml().documentElement, gen);
-        const data = await this.encryptXmlV3();
-        this.cleanXml();
+        XmlUtils.updateProtectedValuesSalt(xmlDoc.documentElement, gen);
+        const data = await this.encryptXmlV3(xmlDoc);
         stm.writeBytes(data);
         return stm.getWrittenBytes();
     }
 
     private async saveV4(stm: BinaryStream): Promise<ArrayBuffer> {
-        this.kdbx.buildXml(this.ctx);
-        stm.writeBytes(await this.getHeaderHash(stm));
-        const keys = await this.computeKeysV4();
+        const xmlDoc = this.takeXml();
+        const innerHeaderStm = new BinaryStream();
+        this.header.writeInnerHeader(innerHeaderStm, this.ctx);
+        const innerHeaderData = innerHeaderStm.getWrittenBytes();
         try {
-            stm.writeBytes(await this.getHeaderHmac(stm, keys.hmacKey));
-            const gen = await this.getProtectSaltGenerator();
-            const xmlDoc = this.requireXml();
-            XmlUtils.updateProtectedValuesSalt(xmlDoc.documentElement, gen);
-            const xml = XmlUtils.serialize(xmlDoc);
-            const innerHeaderStm = new BinaryStream();
-            this.kdbx.header.writeInnerHeader(innerHeaderStm, this.ctx);
-            const innerHeaderData = innerHeaderStm.getWrittenBytes();
-            const xmlData = arrayToBuffer(stringToBytes(xml));
-            let data = new ArrayBuffer(innerHeaderData.byteLength + xmlData.byteLength);
-            const dataArr = new Uint8Array(data);
-            dataArr.set(new Uint8Array(innerHeaderData));
-            dataArr.set(new Uint8Array(xmlData), innerHeaderData.byteLength);
-            zeroBuffer(xmlData);
-            zeroBuffer(innerHeaderData);
-            if (this.kdbx.header.compression === CompressionAlgorithm.GZip) {
-                data = arrayToBuffer(gzipSync(new Uint8Array(data)));
+            stm.writeBytes(await this.getHeaderHash(stm));
+            const keys = await this.computeKeysV4();
+            try {
+                stm.writeBytes(await this.getHeaderHmac(stm, keys.hmacKey));
+                const gen = await this.getProtectSaltGenerator();
+                XmlUtils.updateProtectedValuesSalt(xmlDoc.documentElement, gen);
+                const xml = XmlUtils.serialize(xmlDoc);
+                const xmlData = arrayToBuffer(stringToBytes(xml));
+                let data = new ArrayBuffer(innerHeaderData.byteLength + xmlData.byteLength);
+                const dataArr = new Uint8Array(data);
+                dataArr.set(new Uint8Array(innerHeaderData));
+                dataArr.set(new Uint8Array(xmlData), innerHeaderData.byteLength);
+                zeroBuffer(xmlData);
+                if (this.header.compression === CompressionAlgorithm.GZip) {
+                    data = arrayToBuffer(gzipSync(new Uint8Array(data)));
+                }
+                const encrypted = await this.encryptData(data, keys.cipherKey);
+                const blocks = await HmacBlockTransform.encrypt(encrypted, keys.hmacKey);
+                stm.writeBytes(blocks);
+                return stm.getWrittenBytes();
+            } finally {
+                zeroBuffer(keys.cipherKey);
+                zeroBuffer(keys.hmacKey);
             }
-            const encrypted = await this.encryptData(data, keys.cipherKey);
-            const blocks = await HmacBlockTransform.encrypt(encrypted, keys.hmacKey);
-            this.cleanXml();
-            stm.writeBytes(blocks);
-            return stm.getWrittenBytes();
         } finally {
-            zeroBuffer(keys.cipherKey);
-            zeroBuffer(keys.hmacKey);
+            zeroBuffer(innerHeaderData);
         }
     }
 
@@ -194,13 +209,19 @@ export class KdbxFormat {
         this.raiseVersionIfNeeded();
         this.kdbx.header.generateSalts();
         this.ctx.exportXml = true;
-        this.kdbx.buildXml(this.ctx);
-        const xmlDoc = this.requireXml();
+        const xmlDoc = this.takeXml();
         XmlUtils.unprotectValues(xmlDoc.documentElement);
         const xml = XmlUtils.serialize(xmlDoc, prettyPrint);
         XmlUtils.protectUnprotectedValues(xmlDoc.documentElement);
-        this.cleanXml();
         return xml;
+    }
+
+    /** Builds the XML for this save alone and clears `kdbx.xml`, which every save and load shares. */
+    private takeXml(): Document {
+        this.kdbx.buildXml(this.ctx);
+        const xmlDoc = this.requireXml();
+        this.kdbx.xml = undefined;
+        return xmlDoc;
     }
 
     private async decryptXmlV3(stm: BinaryStream): Promise<string> {
@@ -214,23 +235,23 @@ export class KdbxFormat {
         }
         data = this.trimStartBytesV3(data);
         data = await HashedBlockTransform.decrypt(data);
-        if (this.kdbx.header.compression === CompressionAlgorithm.GZip) {
+        if (this.header.compression === CompressionAlgorithm.GZip) {
             data = arrayToBuffer(this.ctx.decompression.gunzip(new Uint8Array(data)));
         }
         return bytesToString(data);
     }
 
-    private async encryptXmlV3(): Promise<ArrayBuffer> {
-        const xml = XmlUtils.serialize(this.requireXml());
+    private async encryptXmlV3(xmlDoc: Document): Promise<ArrayBuffer> {
+        const xml = XmlUtils.serialize(xmlDoc);
         let data = arrayToBuffer(stringToBytes(xml));
-        if (this.kdbx.header.compression === CompressionAlgorithm.GZip) {
+        if (this.header.compression === CompressionAlgorithm.GZip) {
             data = arrayToBuffer(gzipSync(new Uint8Array(data)));
         }
         const blocks = await HashedBlockTransform.encrypt(data);
-        if (!this.kdbx.header.streamStartBytes) {
+        if (!this.header.streamStartBytes) {
             throw new KdbxError(ErrorCodes.InvalidState, 'no header start bytes');
         }
-        const ssb = new Uint8Array(this.kdbx.header.streamStartBytes);
+        const ssb = new Uint8Array(this.header.streamStartBytes);
         const withStartBytes = new Uint8Array(blocks.byteLength + ssb.length);
         withStartBytes.set(ssb);
         withStartBytes.set(new Uint8Array(blocks), ssb.length);
@@ -243,7 +264,7 @@ export class KdbxFormat {
     }
 
     private async getMasterKeyV3(): Promise<ArrayBuffer> {
-        const { transformSeed, keyEncryptionRounds, masterSeed } = this.kdbx.header;
+        const { transformSeed, keyEncryptionRounds, masterSeed } = this.header;
         if (!transformSeed || !keyEncryptionRounds || !masterSeed) {
             throw new KdbxError(ErrorCodes.FileCorrupt, 'no header transform parameters');
         }
@@ -280,14 +301,14 @@ export class KdbxFormat {
     }
 
     private trimStartBytesV3(data: ArrayBuffer): ArrayBuffer {
-        if (!this.kdbx.header.streamStartBytes) {
+        if (!this.header.streamStartBytes) {
             throw new KdbxError(ErrorCodes.FileCorrupt, 'no stream start bytes');
         }
-        const ssb = this.kdbx.header.streamStartBytes;
+        const ssb = this.header.streamStartBytes;
         if (data.byteLength < ssb.byteLength) {
             throw new KdbxError(ErrorCodes.FileCorrupt, 'short start bytes');
         }
-        if (!arrayBufferEquals(data.slice(0, this.kdbx.header.streamStartBytes.byteLength), ssb)) {
+        if (!arrayBufferEquals(data.slice(0, this.header.streamStartBytes.byteLength), ssb)) {
             throw new KdbxError(ErrorCodes.InvalidKey);
         }
         return data.slice(ssb.byteLength);
@@ -299,28 +320,28 @@ export class KdbxFormat {
     }
 
     private getProtectSaltGenerator(): Promise<ProtectSaltGenerator> {
-        if (!this.kdbx.header.protectedStreamKey || !this.kdbx.header.crsAlgorithm) {
+        if (!this.header.protectedStreamKey || !this.header.crsAlgorithm) {
             throw new KdbxError(ErrorCodes.InvalidState, 'bad header parameters');
         }
         return ProtectSaltGenerator.create(
-            this.kdbx.header.protectedStreamKey,
-            this.kdbx.header.crsAlgorithm
+            this.header.protectedStreamKey,
+            this.header.crsAlgorithm
         );
     }
 
     private getHeaderHash(stm: BinaryStream): Promise<ArrayBuffer> {
-        if (!this.kdbx.header.endPos) {
+        if (!this.header.endPos) {
             throw new KdbxError(ErrorCodes.InvalidState, 'no end pos');
         }
-        const src = stm.readBytesNoAdvance(0, this.kdbx.header.endPos);
+        const src = stm.readBytesNoAdvance(0, this.header.endPos);
         return CryptoEngine.sha256(src);
     }
 
     private async getHeaderHmac(stm: BinaryStream, key: ArrayBuffer): Promise<ArrayBuffer> {
-        if (!this.kdbx.header.endPos) {
+        if (!this.header.endPos) {
             throw new KdbxError(ErrorCodes.InvalidState, 'no end pos');
         }
-        const src = stm.readBytesNoAdvance(0, this.kdbx.header.endPos);
+        const src = stm.readBytesNoAdvance(0, this.header.endPos);
         const keySha = await HmacBlockTransform.getHmacKey(key, new Int64(0xffffffff, 0xffffffff));
         try {
             return await CryptoEngine.hmacSha256(keySha, src);
@@ -340,11 +361,11 @@ export class KdbxFormat {
     }
 
     private async computeKeysV4(): Promise<{ cipherKey: ArrayBuffer; hmacKey: ArrayBuffer }> {
-        const masterSeed = this.kdbx.header.masterSeed;
+        const masterSeed = this.header.masterSeed;
         if (!masterSeed || masterSeed.byteLength !== 32) {
             throw new KdbxError(ErrorCodes.FileCorrupt, 'bad master seed');
         }
-        const kdfParams = this.kdbx.header.kdfParameters;
+        const kdfParams = this.header.kdfParameters;
         if (!kdfParams) {
             throw new KdbxError(ErrorCodes.FileCorrupt, 'no kdf params');
         }
@@ -380,7 +401,7 @@ export class KdbxFormat {
     }
 
     private decryptData(data: ArrayBuffer, cipherKey: ArrayBuffer): Promise<ArrayBuffer> {
-        const cipherId = this.kdbx.header.dataCipherUuid;
+        const cipherId = this.header.dataCipherUuid;
         if (!cipherId) {
             throw new KdbxError(ErrorCodes.FileCorrupt, 'no cipher id');
         }
@@ -397,7 +418,7 @@ export class KdbxFormat {
     }
 
     private encryptData(data: ArrayBuffer, cipherKey: ArrayBuffer): Promise<ArrayBuffer> {
-        const cipherId = this.kdbx.header.dataCipherUuid;
+        const cipherId = this.header.dataCipherUuid;
         if (!cipherId) {
             throw new KdbxError(ErrorCodes.FileCorrupt, 'no cipher id');
         }
@@ -414,7 +435,7 @@ export class KdbxFormat {
     }
 
     private getEncryptionIV(length: number): ArrayBuffer {
-        const iv = this.kdbx.header.encryptionIV;
+        const iv = this.header.encryptionIV;
         if (!iv) {
             throw new KdbxError(ErrorCodes.FileCorrupt, 'no encryption IV');
         }
