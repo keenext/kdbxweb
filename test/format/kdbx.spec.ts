@@ -79,6 +79,124 @@ describe('Kdbx', () => {
         });
     }
 
+    describe('changes while saving', () => {
+        const contents = ['first', 'second', 'third'];
+
+        /** Three entries with one attachment each; `during` runs once, while the key is derived. */
+        async function withAttachments(version: 3 | 4) {
+            const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString('demo'));
+            const db = kdbxweb.Kdbx.create(cred, 'attachments');
+            db.setVersion(version);
+            db.setKdf(kdbxweb.Consts.KdfId.Aes);
+            for (const content of contents) {
+                const entry = db.createEntry(db.getDefaultGroup());
+                entry.fields.set('Title', content);
+                entry.binaries.set(
+                    `${content}.txt`,
+                    await db.createBinary(
+                        kdbxweb.ByteUtils.arrayToBuffer(kdbxweb.ByteUtils.stringToBytes(content))
+                    )
+                );
+            }
+            const getHash = cred.getHash.bind(cred);
+            const hooks = { during: undefined as (() => void) | undefined };
+            vi.spyOn(cred, 'getHash').mockImplementation((challenge) => {
+                hooks.during?.();
+                hooks.during = undefined;
+                return getHash(challenge);
+            });
+            return { db, cred, hooks };
+        }
+
+        function attachments(db: kdbxweb.Kdbx): Record<string, string> {
+            const found: Record<string, string> = {};
+            for (const entry of db.getDefaultGroup().entries) {
+                for (const [name, binary] of entry.binaries) {
+                    const value = kdbxweb.KdbxBinaries.isKdbxBinaryWithHash(binary)
+                        ? binary.value
+                        : binary;
+                    found[name] = kdbxweb.ByteUtils.bytesToString(
+                        value instanceof kdbxweb.ProtectedValue
+                            ? value.getBinary()
+                            : (value as ArrayBuffer)
+                    );
+                }
+            }
+            return found;
+        }
+
+        for (const version of [3, 4] as const) {
+            it(`writes the attachments as they were, when one is removed while the key is derived, KDBX ${version}`, async () => {
+                const { db, cred, hooks } = await withAttachments(version);
+                hooks.during = () => {
+                    db.getDefaultGroup().entries[0].binaries.delete('first.txt');
+                    db.cleanup({ binaries: true });
+                };
+                const loaded = await kdbxweb.Kdbx.load(await db.save(), cred);
+                expect(attachments(loaded)).to.eql({
+                    'first.txt': 'first',
+                    'second.txt': 'second',
+                    'third.txt': 'third'
+                });
+                const next = await kdbxweb.Kdbx.load(await db.save(), cred);
+                expect(attachments(next)).to.eql({ 'second.txt': 'second', 'third.txt': 'third' });
+            });
+
+            it(`writes a file that opens when the cipher changes while the key is derived, KDBX ${version}`, async () => {
+                const { db, cred, hooks } = await withAttachments(version);
+                hooks.during = () => {
+                    db.header.dataCipherUuid = new kdbxweb.KdbxUuid(kdbxweb.Consts.CipherId.ChaCha20);
+                };
+                const loaded = await kdbxweb.Kdbx.load(await db.save(), cred);
+                expect(loaded.header.dataCipherUuid!.toString()).to.be(kdbxweb.Consts.CipherId.Aes);
+            });
+
+            it(`writes files that open when saves and XML exports overlap, KDBX ${version}`, async () => {
+                const { db, cred } = await withAttachments(version);
+                const [one, two, xml] = await Promise.all([db.save(), db.save(), db.saveXml()]);
+                for (const file of [one, two]) {
+                    expect(attachments(await kdbxweb.Kdbx.load(file, cred))).to.have.key('third.txt');
+                }
+                expect(attachments(await kdbxweb.Kdbx.loadXml(xml, cred))).to.have.key('third.txt');
+                expect(db.xml).to.be(undefined);
+            });
+
+            it(`saves twice at once and then loads with one KdbxFormat, KDBX ${version}`, async () => {
+                const { db, cred } = await withAttachments(version);
+                const format = new kdbxweb.KdbxFormat(db);
+                const files = await Promise.all([format.save(), format.save()]);
+                for (const file of files) {
+                    expect(attachments(await kdbxweb.Kdbx.load(file, cred))).to.have.key('third.txt');
+                }
+                const { db: other } = await withAttachments(version);
+                expect(attachments(await format.load(await other.save()))).to.have.key('third.txt');
+            });
+        }
+
+        it('keeps the attachments of a KDBX 3 save when another save raises the version', async () => {
+            const { db, cred } = await withAttachments(3);
+            await cred.ready;
+            const first = db.save();
+            // Lets the first save write its header and wait for the header hash.
+            await Promise.resolve();
+            db.meta.customData.set('key', { value: 'value', lastModified: new Date() });
+            const second = db.save();
+            const [one, two] = [
+                await kdbxweb.Kdbx.load(await first, cred),
+                await kdbxweb.Kdbx.load(await second, cred)
+            ];
+            expect(one.versionMajor).to.be(3);
+            expect(two.versionMajor).to.be(4);
+            for (const loaded of [one, two]) {
+                expect(attachments(loaded)).to.eql({
+                    'first.txt': 'first',
+                    'second.txt': 'second',
+                    'third.txt': 'third'
+                });
+            }
+        });
+    });
+
     it('loads simple xml file', () => {
         const cred = new kdbxweb.Credentials(kdbxweb.ProtectedValue.fromString(''));
         const xml = kdbxweb.ByteUtils.bytesToString(TestResources.demoXml).toString();
