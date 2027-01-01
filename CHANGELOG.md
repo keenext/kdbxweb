@@ -13,6 +13,7 @@ The releases up to 2.1.1 are upstream's ([keeweb/kdbxweb](https://github.com/kee
 ### Tests
 - Attachments, custom icons and edit state of entries in a second root group, through `cleanup`, `merge` and a save and load.
 - Removing an attachment and changing the cipher while the key is derived, and saves and XML exports that overlap, in KDBX 3 and 4.
+- Overlapping saves and a later load with one `KdbxFormat`, and a KDBX 3 save during which another save raises the version to 4.1.
 
 ## 3.4.0 – 2026-12-28
 

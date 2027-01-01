@@ -160,7 +160,41 @@ describe('Kdbx', () => {
                 expect(attachments(await kdbxweb.Kdbx.loadXml(xml, cred))).to.have.key('third.txt');
                 expect(db.xml).to.be(undefined);
             });
+
+            it(`saves twice at once and then loads with one KdbxFormat, KDBX ${version}`, async () => {
+                const { db, cred } = await withAttachments(version);
+                const format = new kdbxweb.KdbxFormat(db);
+                const files = await Promise.all([format.save(), format.save()]);
+                for (const file of files) {
+                    expect(attachments(await kdbxweb.Kdbx.load(file, cred))).to.have.key('third.txt');
+                }
+                const { db: other } = await withAttachments(version);
+                expect(attachments(await format.load(await other.save()))).to.have.key('third.txt');
+            });
         }
+
+        it('keeps the attachments of a KDBX 3 save when another save raises the version', async () => {
+            const { db, cred } = await withAttachments(3);
+            await cred.ready;
+            const first = db.save();
+            // Lets the first save write its header and wait for the header hash.
+            await Promise.resolve();
+            db.meta.customData.set('key', { value: 'value', lastModified: new Date() });
+            const second = db.save();
+            const [one, two] = [
+                await kdbxweb.Kdbx.load(await first, cred),
+                await kdbxweb.Kdbx.load(await second, cred)
+            ];
+            expect(one.versionMajor).to.be(3);
+            expect(two.versionMajor).to.be(4);
+            for (const loaded of [one, two]) {
+                expect(attachments(loaded)).to.eql({
+                    'first.txt': 'first',
+                    'second.txt': 'second',
+                    'third.txt': 'third'
+                });
+            }
+        });
     });
 
     it('loads simple xml file', () => {
